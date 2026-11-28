@@ -2195,3 +2195,16 @@
   height: calc(100vh - 48px);
   object-fit: contain;
 }
+
+/* Cabecera de un proyecto con menú contextual: enfocable con el teclado para abrirlo con la tecla de menú o Mayús+F10. */
+.group__head[tabindex] {
+  border-radius: 9px;
+}
+/* Proyecto archivado: monograma y nombre, atenuado como las conversaciones archivadas. */
+.slrow--project {
+  color: var(--fg-muted);
+}
+.slrow--project:hover,
+.slrow--project:focus-visible {
+  color: var(--fg);
+}

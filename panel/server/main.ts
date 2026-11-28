@@ -37,7 +37,9 @@ import { ACTIVITY_AGENTS, ACTIVITY_RANGES } from '../shared/activity.ts';
 import type { ActivityAgent, ActivityRange } from '../shared/activity.ts';
 import { buildOverview, readGitName } from './overview.ts';
 import type { Overview } from './overview.ts';
-import { RunController, RunError } from './runner.ts';
+import { RunController, RunError, runSessionOf } from './runner.ts';
+import { RemovalError, checkRemoval, removeProject } from './project-removal.ts';
+import type { RemovalDeps } from './project-removal.ts';
 import { listProjects } from './projects.ts';
 import { ProjectsWatcher } from './projects-watch.ts';
 import type { Project } from './projects.ts';
@@ -1103,10 +1105,62 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     }
   }
 
+  // Estado en vivo y ajustes que necesita la comprobación de project-removal.ts.
+  const dependenciasBorrado: RemovalDeps & { forgetSettings: (id: string) => void } = {
+    harnessRoot: opts.harnessRoot,
+    overrides: () => readSettings(opts.configDir).projects,
+    // La terminal de arranque cuenta aparte (`running`), no como sesión.
+    liveSessions: async (id) => {
+      const lista = await sesiones.refresh();
+      const arranqueViva = runSessionOf(lista, id);
+      return lista.filter((s) => s.project === id && s.alive && s.state !== 'ended' && s !== arranqueViva).length;
+    },
+    isRunning: async (id) => runSessionOf(await sesiones.refresh(), id) !== undefined,
+    // El PUT de ajustes ya borra un proyecto con null: así un repositorio clonado después con su nombre empieza limpio.
+    forgetSettings: (id) => {
+      updateSettings({ projects: { [id]: null } }, opts.configDir);
+    },
+  };
+
+  async function removalApi(req: IncomingMessage, res: ServerResponse, proyecto: Project, esperado: 'GET' | 'DELETE', metodo: string): Promise<void> {
+    if (metodo !== esperado) {
+      res.setHeader('Allow', esperado);
+      sendJson(res, 405, { error: 'método no permitido' });
+      return;
+    }
+    try {
+      if (esperado === 'GET') {
+        sendJson(res, 200, await checkRemoval(proyecto.id, dependenciasBorrado));
+        return;
+      }
+      const cuerpo = await parseJsonBody(req, res);
+      if (!cuerpo) return;
+      if (cuerpo.confirm !== proyecto.id) {
+        sendJson(res, 400, { error: 'La confirmación no coincide con el nombre del proyecto.' });
+        return;
+      }
+      await removeProject(proyecto.id, dependenciasBorrado);
+      // El vigilante de projects/ también avisaría, pero así la respuesta ya llega con la lista al día.
+      await sesiones.projectList(true).catch(() => undefined);
+      broadcast({ type: 'projects' });
+      invalidarResumen();
+      sendJson(res, 200, { removed: true });
+    } catch (e) {
+      if (!(e instanceof RemovalError)) {
+        console.error('Error eliminando el proyecto:', e);
+        sendJson(res, 500, { error: 'No se pudo eliminar el proyecto.' });
+        return;
+      }
+      sendJson(res, e.status, e.status === 409 ? { error: e.message, blockers: e.blockers } : { error: e.message });
+    }
+  }
+
   // /api/projects/:id/{backlog,guides,skills,mcps,changes}[/...]: lectura del backlog, las
   // guías, las skills, los MCP y los cambios (checkout principal y worktrees) del proyecto, y cambio de
   // estado de un elemento.
   // /api/projects/:id/run (POST, DELETE): arrancar y parar su servidor de desarrollo.
+  // /api/projects/:id/removal-check (GET) y DELETE /api/projects/:id {confirm}: qué impediría
+  // eliminar del disco un proyecto archivado y su borrado (ver project-removal.ts).
   async function projectApi(
     req: IncomingMessage,
     res: ServerResponse,
@@ -1114,7 +1168,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     url: URL,
     metodo: string,
   ): Promise<void> {
-    const m = /^\/api\/projects\/([^/]+)\/(backlog|guides|skills|mcps|changes|run)(?:\/(.*))?$/.exec(pathname);
+    const m = /^\/api\/projects\/([^/]+)(?:\/(backlog|guides|skills|mcps|changes|run|removal-check)(?:\/(.*))?)?$/.exec(pathname);
     if (!m) {
       sendJson(res, 404, { error: 'no encontrado' });
       return;
@@ -1132,11 +1186,21 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       sendJson(res, 400, { error: 'identificador de proyecto no válido' });
       return;
     }
-    const recurso = m[2]!;
+    const recurso = m[2];
     const resto = m[3] ?? '';
     const proyecto = await findProject(id);
     if (!proyecto) {
       sendJson(res, 404, { error: 'El proyecto no existe.' });
+      return;
+    }
+
+    // Eliminar del disco: comprobación previa y borrado.
+    if (recurso === undefined || recurso === 'removal-check') {
+      if (recurso === 'removal-check' && resto !== '') {
+        sendJson(res, 404, { error: 'no encontrado' });
+        return;
+      }
+      await removalApi(req, res, proyecto, recurso === undefined ? 'DELETE' : 'GET', metodo);
       return;
     }
 

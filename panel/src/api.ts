@@ -24,6 +24,7 @@ import type {
   SkillContent,
   SkillSummary,
 } from './types.ts';
+import type { Blocker, RemovalCheck } from '../shared/project-removal.ts';
 import type { ActivityAgent, ActivityRange, ActivityResponse } from '../shared/activity.ts';
 import type { AnswerRequest, AnswerResponse, ChatSendResponse, PromptResponse } from '../shared/chat.ts';
 import type { ConversationResponse, FollowKind, FollowResponse } from '../shared/follow.ts';
@@ -42,11 +43,14 @@ export class ApiError extends Error {
   readonly status: number;
   /** Código de máquina del `error` (`code` del JSON del servidor), si lo trae: p. ej. `tui-busy`. */
   readonly code: string | null;
-  constructor(status: number, message: string, code: string | null = null) {
+  /** Bloqueos de un 409 al eliminar un proyecto; null en cualquier otro error. */
+  readonly blockers: Blocker[] | null;
+  constructor(status: number, message: string, code: string | null = null, blockers: Blocker[] | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.blockers = blockers;
   }
 }
 
@@ -55,15 +59,21 @@ async function errorMessage(res: Response): Promise<string> {
   return (await errorInfo(res)).message;
 }
 
-async function errorInfo(res: Response): Promise<{ message: string; code: string | null }> {
-  if (res.status === 401) return { message: 'Acceso no autorizado: abre de nuevo la URL con el token que imprime bin/panel.', code: null };
+async function errorInfo(res: Response): Promise<{ message: string; code: string | null; blockers: Blocker[] | null }> {
+  if (res.status === 401) return { message: 'Acceso no autorizado: abre de nuevo la URL con el token que imprime bin/panel.', code: null, blockers: null };
   try {
-    const cuerpo = (await res.json()) as { error?: unknown; code?: unknown };
-    if (typeof cuerpo.error === 'string') return { message: cuerpo.error, code: typeof cuerpo.code === 'string' ? cuerpo.code : null };
+    const cuerpo = (await res.json()) as { error?: unknown; code?: unknown; blockers?: unknown };
+    if (typeof cuerpo.error === 'string') {
+      return {
+        message: cuerpo.error,
+        code: typeof cuerpo.code === 'string' ? cuerpo.code : null,
+        blockers: Array.isArray(cuerpo.blockers) ? (cuerpo.blockers as Blocker[]) : null,
+      };
+    }
   } catch {
     // Cuerpo no JSON: se queda el mensaje genérico.
   }
-  return { message: `Error ${res.status}`, code: null };
+  return { message: `Error ${res.status}`, code: null, blockers: null };
 }
 
 async function request<T>(ruta: string, init: RequestInit = {}): Promise<T> {
@@ -79,8 +89,8 @@ async function request<T>(ruta: string, init: RequestInit = {}): Promise<T> {
   }
   noteServerTime(res.headers.get('X-Server-Time'), antes, Date.now());
   if (!res.ok) {
-    const { message, code } = await errorInfo(res);
-    throw new ApiError(res.status, message, code);
+    const { message, code, blockers } = await errorInfo(res);
+    throw new ApiError(res.status, message, code, blockers);
   }
   return (await res.json()) as T;
 }
@@ -115,6 +125,11 @@ export const api = {
   /** Para el proyecto: Ctrl+C y termina su terminal de arranque. */
   stopProject: (proyecto: string) =>
     request<{ stopped: boolean; graceful: boolean }>(`${projectBase(proyecto)}/run`, { method: 'DELETE' }),
+  /** Qué impediría eliminar del disco un proyecto archivado (ver server/project-removal.ts). */
+  removalCheck: (proyecto: string, signal?: AbortSignal) => request<RemovalCheck>(`${projectBase(proyecto)}/removal-check`, { signal }),
+  /** Elimina del disco un proyecto archivado; `confirm` es su nombre. Con bloqueos nuevos responde 409 y el ApiError trae `blockers`. */
+  removeProject: (proyecto: string, confirm: string) =>
+    request<{ removed: boolean }>(projectBase(proyecto), { method: 'DELETE', body: JSON.stringify({ confirm }) }),
   recent: () => request<{ recent: RecentSession[] }>('/api/recent').then((r) => r.recent),
   /** Archiva o desarchiva una sesión del panel (por su nombre de tmux) o una conversación fuera del panel (por su id). */
   setArchived: (kind: 'session' | 'conversation', id: string, archived: boolean) =>

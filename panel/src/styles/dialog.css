@@ -246,3 +246,16 @@
   color: var(--waiting-text);
   line-height: 1.4;
 }
+
+/* Motivos que impiden eliminar un proyecto del disco. */
+.confirm-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  line-height: 1.6;
+  color: var(--fg);
+}
+.confirm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

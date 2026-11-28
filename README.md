@@ -337,8 +337,8 @@ pantalla de Ajustes con estos apartados:
   copiar sin las marcas ni los saltos de línea de Claude (activo por defecto),
   barra de tmux, miniatura al pasar por una ruta de imagen y apertura
   automática del visor.
-- **Proyectos**: por proyecto, su monograma, su color, si es visible en el panel y el comando de
-  su servidor de desarrollo.
+- **Proyectos**: por proyecto, su monograma, su color, si es visible en el panel (desmarcarlo es
+  lo mismo que archivar el proyecto desde la barra lateral) y el comando de su servidor de desarrollo.
 - **Avisos**: notificación del sistema, contador en el título de la pestaña
   («(1) Jdev-ai»), sonido y si también avisa cuando una sesión termina. Se
   elige un sonido para cuando una sesión te espera y otro para cuando termina,
@@ -604,6 +604,26 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   tienen su propio máximo y solo se ven dentro de los últimos 30 días) y retomar
   una la desarchiva. La lista se guarda en `~/.config/jdev-ai/archived.json` (respeta `XDG_CONFIG_HOME`; las
   sesiones que dejan de existir salen solas, máximo 500 conversaciones).
+- **Archivar y eliminar proyectos.** El menú contextual de la cabecera de cada
+  proyecto de la barra lateral (clic derecho, tecla de menú o Mayús+F10; el harness no
+  lo tiene) ofrece «Archivar proyecto», que equivale a desmarcar «Visible» en
+  Ajustes › Proyectos: no toca el disco ni termina sus sesiones y se deshace
+  cuando quieras. Los archivados salen en un apartado plegable «Proyectos
+  archivados (N)», debajo de «Archivadas» (plegado por defecto y oculto si está
+  vacío), con «Restaurar» y «Eliminar del disco…». Esta última solo existe para
+  proyectos archivados (nunca para el harness) y primero comprueba qué se
+  perdería: **bloquea** el borrado, enumerando los motivos, si hay archivos sin
+  commit (también los sin seguimiento), entradas en el stash, commits que no
+  están en ningún remoto (en cualquier rama local, o un repositorio con commits
+  y sin remoto), worktrees en `projects/<proyecto>.worktrees/`, sesiones del
+  panel vivas, su comando de arranque en marcha o un Git que no se puede
+  consultar. Sin bloqueos, hay que escribir el nombre del proyecto para
+  confirmar, y el servidor repite la comprobación antes de borrar la carpeta
+  `projects/<proyecto>/` (solo un repositorio hijo directo de `projects/`, sin
+  seguir enlaces simbólicos) y quitar sus ajustes (monograma, color, arranque y
+  archivado). No se puede deshacer: los archivos que Git ignora (`.env`, datos
+  locales) no cuentan como trabajo sin guardar y se pierden. Las conversaciones
+  de Claude del proyecto (`~/.claude/projects/`) no se borran.
 - **Terminal (sin agente).** En «Nueva sesión» (también desde el «+» de cada proyecto de la barra lateral, que abre el diálogo con ese proyecto y el agente por defecto, Claude salvo que lo cambies, y en el agente por defecto de la
   cabecera y de Ajustes) puedes elegir «Terminal (sin agente)»: una sesión de tmux
   con tu shell de login (`$SHELL -l`, o `bash -l`) en la carpeta del proyecto o de

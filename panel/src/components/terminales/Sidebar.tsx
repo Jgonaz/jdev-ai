@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { archivedEntries, notArchived } from '../../lib/archive.ts';
+import { canArchive } from '../../lib/projectArchive.ts';
 import { RECENT_COLLAPSED, agoLabel, groupRecent, recentPlace, visibleRecent } from '../../lib/recent.ts';
 import { groupSessions, isRunning, sessionMeta, visualState } from '../../lib/sessions.ts';
 import { mergeGroups } from '../../lib/sidebarGroups.ts';
@@ -14,10 +15,12 @@ import type { ProjectInfo, RecentSession, SessionInfo } from '../../types.ts';
 import { IconCheck, IconChevronDown, IconClock, IconFilter, IconPlus } from '../Icons.tsx';
 import { Monogram } from '../Monogram.tsx';
 import { StatusLight } from '../StatusLight.tsx';
+import { ArchivedProjectsSection } from './ArchivedProjects.tsx';
 import { ArchivedSection } from './ArchivedSessions.tsx';
 import { useConversationMenu } from './ConversationMenu.tsx';
 import { Legend } from './Legend.tsx';
 import { LiveSidebarSection } from './LiveSessions.tsx';
+import { useProjectMenu } from './ProjectMenu.tsx';
 import { RunButton } from './RunButton.tsx';
 import { RowTipBlock, RowTooltip, useRowTip } from './RowTooltip.tsx';
 import { useSessionMenu } from './SessionMenu.tsx';
@@ -25,6 +28,7 @@ import { useLiveUnopened } from './useLiveUnopened.ts';
 
 type MenuHandlers = Pick<ReturnType<typeof useSessionMenu>, 'onContextMenu' | 'onKeyDown'>;
 type ConversationHandlers = Pick<ReturnType<typeof useConversationMenu>, 'onContextMenu' | 'onKeyDown'>;
+type ProjectHandlers = Pick<ReturnType<typeof useProjectMenu>, 'onContextMenu' | 'onKeyDown'>;
 
 function SessionRow({
   s,
@@ -176,11 +180,37 @@ function NewTerminalButton({ project }: { project: ProjectInfo }) {
   );
 }
 
-function Group({ g, ahora, menu, conversationMenu }: { g: SidebarGroup; ahora: number; menu: MenuHandlers; conversationMenu: ConversationHandlers }) {
+function Group({
+  g,
+  ahora,
+  menu,
+  conversationMenu,
+  projectMenu,
+}: {
+  g: SidebarGroup;
+  ahora: number;
+  menu: MenuHandlers;
+  conversationMenu: ConversationHandlers;
+  projectMenu: ProjectHandlers;
+}) {
   const { visible, openSession } = useWorkspace();
+  // Menú de la cabecera («Archivar proyecto»): el harness no lo tiene y conserva el menú nativo.
+  const archivable = canArchive(g.project);
   return (
     <section className="group" aria-label={g.project.name}>
-      <div className="group__head">
+      <div
+        className="group__head"
+        {...(archivable
+          ? {
+              tabIndex: 0,
+              role: 'group',
+              'aria-label': `${g.project.name}: menú del proyecto con el botón derecho o Mayús+F10`,
+              onContextMenu: (e: MouseEvent<HTMLElement>) => projectMenu.onContextMenu(e, g.project),
+              // También vale la tecla de menú estando en los botones de dentro (+ y ▶): suben hasta aquí.
+              onKeyDown: (e: KeyboardEvent<HTMLElement>) => projectMenu.onKeyDown(e, g.project),
+            }
+          : {})}
+      >
         <Monogram project={g.project} />
         <span className="group__name">{g.project.name}</span>
         <NewTerminalButton project={g.project} />
@@ -211,6 +241,7 @@ export function Sidebar({ style }: { style?: CSSProperties }) {
   const sinAbrir = useLiveUnopened();
   const { menu, open: menuAbierto, onContextMenu, onKeyDown } = useSessionMenu({ withOpen: true });
   const conversacion = useConversationMenu();
+  const proyecto = useProjectMenu();
   // Lo archivado sale de su proyecto, de «Terminadas» y de «En segundo plano»: tiene su propia sección.
   const activas = notArchived(sessions);
   const vivas = groupSessions(activas, projects, { hideDone: prefs.hideDone });
@@ -220,7 +251,7 @@ export function Sidebar({ style }: { style?: CSSProperties }) {
 
   return (
     <aside className="sidebar" aria-label="Proyectos y sesiones" style={style}>
-      <RowTipBlock value={menuAbierto || conversacion.open}>
+      <RowTipBlock value={menuAbierto || conversacion.open || proyecto.open}>
         <div className="sidebar__head">
           <span className="sidebar__label">
             Proyectos <span className="sidebar__count">({grupos.length})</span>
@@ -237,7 +268,7 @@ export function Sidebar({ style }: { style?: CSSProperties }) {
           </button>
         </div>
         {grupos.map((g) => (
-          <Group key={g.project.id} g={g} ahora={ahora} menu={{ onContextMenu, onKeyDown }} conversationMenu={conversacion} />
+          <Group key={g.project.id} g={g} ahora={ahora} menu={{ onContextMenu, onKeyDown }} conversationMenu={conversacion} projectMenu={proyecto} />
         ))}
         {loaded && grupos.length === 0 && (
           <p className="sidebar__empty">
@@ -247,9 +278,11 @@ export function Sidebar({ style }: { style?: CSSProperties }) {
         )}
         <LiveSidebarSection items={sinAbrir} menu={{ onContextMenu, onKeyDown }} />
         <ArchivedSection entries={archivadas} session={{ onContextMenu, onKeyDown }} conversation={conversacion} />
+        <ArchivedProjectsSection projects={projects} menu={proyecto} />
         <Legend sessions={sessions} />
         {menu}
         {conversacion.menu}
+        {proyecto.menu}
       </RowTipBlock>
     </aside>
   );
