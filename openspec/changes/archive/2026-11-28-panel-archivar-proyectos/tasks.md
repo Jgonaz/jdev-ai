@@ -17,6 +17,6 @@
 
 ## 3. Cierre
 
-- [ ] 3.1 Prueba en el panel: archivar, restaurar, intento bloqueado y borrado de un repositorio de prueba
+- [x] 3.1 Prueba en el panel: archivar, restaurar, intento bloqueado y borrado de un repositorio de prueba
 - [x] 3.2 Documentación del panel
 - [x] 3.3 `bin/check` y validaciones del panel
