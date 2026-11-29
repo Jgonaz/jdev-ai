@@ -22,7 +22,8 @@ Claude Code. Solo lo ejecuta el orquestador; los subagentes no.
   (`bin/session-done --hook`) lo hace solo, con la nota «El agente terminó sin
   nada pendiente.», así que no ejecutes el script por esto. Solo cuenta si es
   la última línea de la respuesta, y no toca una conversación que ya esté
-  hecha. No cierra la terminal ni la pestaña.
+  hecha. No cierra la terminal ni la pestaña. En una conversación de solo
+  consulta la línea no se escribe, así que no se marca: queda abierta.
 
 Ejecuta `<harness>/bin/session-done`. Con `--note "<texto>"` añade una nota
 breve (hasta 500 caracteres) que el panel enseña en el tooltip, por ejemplo qué

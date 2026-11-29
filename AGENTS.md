@@ -51,6 +51,9 @@
   Los cambios locales ajenos a la conversación no cuentan. Escríbela tal cual y
   como última línea: en Claude Code, abierto con `agent`, un hook marca entonces
   la conversación como hecha (`<harness>/rules/session-done.md`).
+  Ninguna de las dos líneas va en una conversación de solo consulta (preguntas,
+  explicaciones o revisiones sin cambios, procesos ni encargos): la respuesta
+  basta. Úsalas cuando la conversación haya hecho trabajo de verdad.
 
 ## Procesos
 

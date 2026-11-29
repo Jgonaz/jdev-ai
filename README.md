@@ -943,7 +943,8 @@ que verás en todas las sesiones:
   marcha, dice lo que te queda a ti y termina con
   `✅ Nada pendiente: puedes cerrar esta terminal.` En Claude Code, con `agent`,
   esa línea marca la conversación como hecha en el panel; si vuelves a
-  escribir, se reabre.
+  escribir, se reabre. Si solo le has hecho preguntas, sin cambios ni
+  procesos, responde sin ninguna de las dos líneas.
 
 ## Landing
 
