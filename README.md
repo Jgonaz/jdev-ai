@@ -62,7 +62,7 @@ El harness define **cómo trabajan los agentes**. Cada repositorio situado en `p
 5. Ignora `/.agent/history/` en el Git del proyecto; el agente creará la carpeta cuando registre la primera iteración relevante.
 6. Abre el proyecto con `bin/agent <nombre-proyecto>`.
 
-Si le pides a un agente que añada el proyecto, sigue [`rules/new-project.md`](rules/new-project.md): además de clonarlo, rellena su «Comando de arranque» del panel (`projects.<nombre>.run` en `panel.json`) a partir del proyecto, sin sobrescribir uno que ya exista.
+Si le pides a un agente que añada el proyecto, sigue [`rules/new-project.md`](rules/new-project.md): además de clonarlo, instala sus dependencias con el gestor y el lockfile del proyecto y rellena su «Comando de arranque» del panel (`projects.<nombre>.run` en `panel.json`) a partir del proyecto, sin sobrescribir uno que ya exista.
 
 Las instrucciones específicas del proyecto prevalecen sobre las globales de `AGENTS.md`. El idioma predeterminado es castellano de España, aunque cada proyecto puede sobrescribirlo.
 

@@ -23,9 +23,19 @@ en esa carpeta; estos pasos dejan el resto listo.
      temporal y renombrándolo, y comprueba después que sigue siendo JSON
      válido. El panel lee el archivo en cada petición; la pestaña de Ajustes
      abierta muestra el valor al recargarla.
-3. Si el proyecto no tiene `AGENTS.md`, propón crearlo a partir de su código y
+3. Instala las dependencias, sin pedir confirmación, con el gestor que indique
+   el proyecto (`packageManager`, el lockfile o su documentación) y respetando
+   el lockfile: por ejemplo, `npm ci`, `pnpm install --frozen-lockfile`,
+   `yarn install --immutable` o `bun install --frozen-lockfile`. Si el proyecto
+   no tiene lockfile, usa la instalación normal del gestor y avisa de que se ha
+   generado uno. Si la instalación falla o necesita algo que no tienes (una
+   versión de runtime, credenciales o variables de entorno), no lo improvises:
+   informa del error y pregunta. Si el gestor bloquea scripts de instalación
+   de alguna dependencia, no los apruebes por tu cuenta: comprueba con las
+   validaciones del proyecto si funciona sin ellos e informa de cuáles son.
+4. Si el proyecto no tiene `AGENTS.md`, propón crearlo a partir de su código y
    su documentación, con un `CLAUDE.md` que lo importe (`@AGENTS.md`).
-4. Propón ignorar `/.agent/history/` en el Git del proyecto.
+5. Propón ignorar `/.agent/history/` en el Git del proyecto.
 
-Los pasos 3 y 4 escriben en el repositorio del proyecto: hazlos solo tras
+Los pasos 4 y 5 escriben en el repositorio del proyecto: hazlos solo tras
 confirmación y con commit solo si la persona lo pide.
