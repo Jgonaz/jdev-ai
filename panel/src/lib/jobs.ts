@@ -26,10 +26,10 @@ export function jobWhen(t: number, ahora: number): string {
   return `${DIAS_CORTOS[f.getDay()]} ${f.getDate()} ${MESES_CORTOS[f.getMonth()]}${otroAnio ? ` ${f.getFullYear()}` : ''} a las ${hora}`;
 }
 
-/** Próxima ejecución: «al próximo arranque» en las de `@reboot`. */
+/** Próxima ejecución: «al próximo arranque» en las de `@reboot`; si además tiene hora fija, las dos. */
 export function nextText(job: Pick<JobInfo, 'reboot' | 'next'>, ahora: number): string {
-  if (job.reboot) return 'al próximo arranque';
-  return job.next === null ? 'sin próxima ejecución' : jobWhen(job.next, ahora);
+  if (job.next !== null) return job.reboot ? `${jobWhen(job.next, ahora)} o al próximo arranque` : jobWhen(job.next, ahora);
+  return job.reboot ? 'al próximo arranque' : 'sin próxima ejecución';
 }
 
 /** Último lanzamiento conocido, o por qué no se sabe. */

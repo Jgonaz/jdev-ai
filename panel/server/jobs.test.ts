@@ -304,27 +304,26 @@ describe('collectJobs y JobsService', () => {
     `${seg(2026, 11, 29, 9, 30)} PC cron[180]: (CRON) INFO (Running @reboot jobs)\n${seg(2026, 11, 29, 7, 0)} PC CRON[1]: (u) CMD (${p.path}/scripts/daily.sh --once-a-day)\n`;
   const deps = (exec: Exec, avisos: string[] = []) => ({ exec, now: () => ahora, warn: (m: string) => avisos.push(m) });
 
-  it('muestra las tareas de ProteRadar con su programación, próxima ejecución, último lanzamiento y estado declarado', async () => {
+  it('agrupa en una tarea las dos líneas de ProteRadar con su programación, próxima ejecución, último lanzamiento y estado declarado', async () => {
     const { exec, llamadas } = fakeExec();
     const jobs = await collectJobs(deps(exec), [harness, pr, oculto]);
-    expect(jobs.map((j) => j.id)).toEqual(['cron-1', 'cron-0']);
-    const [diaria, reboot] = jobs as [(typeof jobs)[number], (typeof jobs)[number]];
-
-    expect(diaria).toMatchObject({
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      id: 'cron-0',
       project: 'proteradar',
       source: 'cron',
       name: 'Actualización diaria',
-      schedule: 'cada día a las 07:00',
+      schedule: 'al arrancar la distro y cada día a las 07:00',
       next: new Date(2026, 10, 30, 7, 0).getTime(),
-      reboot: false,
-      last: seg(2026, 11, 29, 7, 0) * 1000,
+      reboot: true,
+      // El más reciente de los dos: el arranque de las 09:30, posterior al lanzamiento de las 07:00.
+      last: seg(2026, 11, 29, 9, 30) * 1000,
       ranToday: true,
       status: { state: 'ok', text: '✔ web actualizada hoy a las 11:45' },
       log: { file: 'data/logs/daily-2026-11-29.log' },
     });
-    expect(reboot).toMatchObject({ schedule: 'al arrancar la distro', next: null, reboot: true, last: seg(2026, 11, 29, 9, 30) * 1000, ranToday: true });
 
-    // Las dos líneas comparten una sola ejecución del comando de estado, con la raíz del proyecto como carpeta y 5 s de límite.
+    // Una sola ejecución del comando de estado, con la raíz del proyecto como carpeta y 5 s de límite.
     const estados = llamadas.filter((l) => l.file === join(pr.path, 'scripts/status.sh'));
     expect(estados).toEqual([{ file: join(pr.path, 'scripts/status.sh'), args: [], cwd: pr.path, timeoutMs: 5000 }]);
   });
@@ -352,7 +351,7 @@ describe('collectJobs y JobsService', () => {
   it('un comando de estado que falla da «estado no disponible» y el resto sigue', async () => {
     const { exec } = fakeExec({ status: failExec });
     const jobs = await collectJobs(deps(exec), [harness, pr]);
-    expect(jobs).toHaveLength(2);
+    expect(jobs).toHaveLength(1);
     expect(jobs[0]!.status).toEqual({ state: 'unavailable', text: 'estado no disponible' });
   });
 
@@ -369,13 +368,13 @@ describe('collectJobs y JobsService', () => {
   it('con el journal ilegible el último lanzamiento y «hoy» quedan desconocidos', async () => {
     const { exec } = fakeExec({ journal: failExec });
     const jobs = await collectJobs(deps(exec), [harness, pr]);
-    expect(jobs.map((j) => [j.last, j.ranToday])).toEqual([[null, null], [null, null]]);
+    expect(jobs.map((j) => [j.last, j.ranToday])).toEqual([[null, null]]);
   });
 
   it('con el journal legible y sin lanzamientos, no se ha lanzado hoy', async () => {
     const { exec } = fakeExec({ journal: okExec('-- No entries --\n') });
     const jobs = await collectJobs(deps(exec), [harness, pr]);
-    expect(jobs.map((j) => [j.last, j.ranToday])).toEqual([[null, false], [null, false]]);
+    expect(jobs.map((j) => [j.last, j.ranToday])).toEqual([[null, false]]);
   });
 
   it('un último lanzamiento de otro día no cuenta como hoy', async () => {
@@ -383,6 +382,16 @@ describe('collectJobs y JobsService', () => {
     const { exec } = fakeExec({ journal: okExec(ayer) });
     const jobs = await collectJobs(deps(exec), [harness, pr]);
     expect(jobs[0]).toMatchObject({ last: seg(2026, 11, 28, 7, 0) * 1000, ranToday: false });
+  });
+
+  it('no agrupa líneas con comandos distintos y une más de dos programaciones', async () => {
+    const cron = `@reboot ${pr.path}/scripts/daily.sh\n0 7 * * * ${pr.path}/scripts/daily.sh\n0 19 * * *  ${pr.path}/scripts/daily.sh\n0 8 * * * ${pr.path}/scripts/otro.sh\n`;
+    const { exec } = fakeExec({ crontab: okExec(cron), journal: okExec('') });
+    const jobs = await collectJobs(deps(exec), [harness, pr]);
+    expect(jobs.map((j) => [j.id, j.schedule])).toEqual([
+      ['cron-0', 'al arrancar la distro, cada día a las 07:00 y cada día a las 19:00'],
+      ['cron-3', 'cada día a las 08:00'],
+    ]);
   });
 
   it('una tarea del harness sin declaración se asigna al harness', async () => {
@@ -427,7 +436,7 @@ describe('collectJobs y JobsService', () => {
 
   it('sin systemd (el comando falla) solo salen las tareas de cron', async () => {
     const { exec } = fakeExec({ timers: failExec });
-    expect(await collectJobs(deps(exec), [harness, pr])).toHaveLength(2);
+    expect(await collectJobs(deps(exec), [harness, pr])).toHaveLength(1);
   });
 
   it('ejecuta de verdad el comando de estado del proyecto con el ejecutor real', async () => {

@@ -14,6 +14,11 @@ absoluta aparece en su comando (en un timer, en el `ExecStart` de su servicio).
 Una tarea que no contiene la ruta de ningún proyecto visible ni del harness no
 se muestra. Usa rutas absolutas en el comando: `cron` no expande `~`.
 
+Las líneas del crontab que lanzan el mismo comando en el mismo proyecto (por
+ejemplo, `@reboot` y `0 7 * * *` del mismo script) se muestran como una sola
+tarea, con sus programaciones unidas, la próxima ejecución más cercana y el
+último lanzamiento más reciente.
+
 ## Formato
 
 Archivo versionado en la raíz del proyecto, `.agent/jobs.yaml`:
@@ -26,9 +31,8 @@ jobs:
     log: data/logs              # opcional; carpeta cuyo archivo más reciente se enlaza
 ```
 
-- Una entrada se aplica a todas las tareas cuyo comando contiene `match`
-  (por ejemplo, a las dos líneas del crontab de un script que se lanza al
-  arrancar y a una hora fija); gana la primera que case.
+- Una entrada se aplica a todas las tareas cuyo comando contiene `match`;
+  gana la primera que case.
 - `status` y `log` son rutas relativas que no salen del proyecto. Un archivo
   ilegible o con algún campo no válido se ignora entero, con un aviso en el
   registro del servidor del panel; nunca rompe Inicio.

@@ -1432,7 +1432,7 @@ El menú contextual de la cabecera de cada proyecto de la barra lateral, harness
 
 Inicio SHALL mostrar una sección «Tareas programadas» con las tareas de la persona que pertenecen a un proyecto visible o al harness: las líneas de su crontab y sus timers de `systemd --user` cuyo comando contiene la ruta del proyecto. Si no hay ninguna, la sección SHALL NOT aparecer.
 
-Cada tarea SHALL mostrar su proyecto, su nombre, cuándo se ejecuta en lenguaje natural, su próxima ejecución (en `@reboot`, «al próximo arranque»), su último lanzamiento si se conoce y si se ha lanzado hoy.
+Cada tarea SHALL mostrar su proyecto, su nombre, cuándo se ejecuta en lenguaje natural, su próxima ejecución (en `@reboot`, «al próximo arranque»), su último lanzamiento si se conoce y si se ha lanzado hoy. Las líneas del crontab que lanzan el mismo comando en el mismo proyecto SHALL mostrarse como una sola tarea, con sus programaciones unidas, la próxima ejecución más cercana y el último lanzamiento más reciente.
 
 Un proyecto MAY declarar sus tareas en `.agent/jobs.yaml` con `match` (texto del comando), `name`, `status` (comando de estado relativo a la raíz) y `log` (carpeta de registros). Si declara un comando de estado, el panel SHALL ejecutarlo con la raíz del proyecto como carpeta de trabajo y un límite de 5 segundos, SHALL mostrar su primera línea y SHALL deducir el estado de los símbolos `✔` (correcta), `✖` (fallida), `⏳` (en curso) y `⚠` (pendiente). Si declara una carpeta de registros, SHALL ofrecer su archivo más reciente.
 
@@ -1442,6 +1442,11 @@ La sección SHALL NOT modificar el crontab, los timers ni los proyectos, y un ar
 
 - **WHEN** el crontab tiene `0 7 * * * <harness>/projects/proteradar/scripts/daily.sh --once-a-day`, ProteRadar declara `scripts/status.sh` como comando de estado y la ejecución de hoy terminó bien a las 11:45
 - **THEN** Inicio muestra la tarea de ProteRadar «cada día a las 07:00», con la próxima ejecución mañana a las 07:00 y el estado «✔ web actualizada hoy a las 11:45»
+
+#### Scenario: Mismo script al arrancar y a una hora fija
+
+- **WHEN** el crontab lanza el mismo comando de ProteRadar con `@reboot` y con `0 7 * * *`
+- **THEN** Inicio muestra una sola tarea «al arrancar la distro y cada día a las 07:00», con la próxima ejecución «mañana a las 07:00 o al próximo arranque» y como último lanzamiento el más reciente de los dos
 
 #### Scenario: Tarea al arrancar
 

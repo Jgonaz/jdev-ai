@@ -10,7 +10,10 @@ export type JobStatus = {
 };
 
 export type JobInfo = {
-  /** Identificador estable dentro de una respuesta: `cron-<línea>` o `timer-<unidad>`. */
+  /**
+   * Identificador estable dentro de una respuesta: `cron-<línea>` (la primera, si varias líneas
+   * del crontab con el mismo comando se agrupan en una tarea) o `timer-<unidad>`.
+   */
   id: string;
   /** Identificador del proyecto (o del harness) al que pertenece la tarea. */
   project: string;
@@ -20,9 +23,9 @@ export type JobInfo = {
   command: string;
   /** Cuándo se ejecuta, en lenguaje natural («cada día a las 07:00»). */
   schedule: string;
-  /** Próxima ejecución (ms desde la época); null en `@reboot` (ver `reboot`) o si no se conoce. */
+  /** Próxima ejecución con hora fija (ms desde la época); null si solo se lanza al arrancar (ver `reboot`) o si no se conoce. */
   next: number | null;
-  /** La tarea se lanza al arrancar: no tiene próxima ejecución fija. */
+  /** La tarea (o una de sus líneas agrupadas) se lanza al arrancar. */
   reboot: boolean;
   /** Último lanzamiento conocido (ms desde la época); null si no se conoce o no hay ninguno. */
   last: number | null;

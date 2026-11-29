@@ -341,7 +341,7 @@ type Dependencias = {
 
 const mismoDia = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
-type Candidata = {
+export type Candidata = {
   id: string;
   source: 'cron' | 'systemd';
   command: string;
@@ -368,7 +368,7 @@ async function cronCandidates(d: Dependencias, proyectos: readonly JobsProject[]
   });
   const legible = journalReadable(j);
   const journal = legible ? parseCronJournal(j.stdout) : null;
-  return propias.map(({ linea, i, project }) => {
+  const lineas = propias.map(({ linea, i, project }): Candidata => {
     const s = parseCron(linea.schedule)!;
     const proxima = nextRun(s, new Date(d.now()));
     return {
@@ -382,6 +382,40 @@ async function cronCandidates(d: Dependencias, proyectos: readonly JobsProject[]
       last: journal ? lastCronLaunch(journal, linea) : null,
       lastKnown: journal !== null,
       status: null,
+    };
+  });
+  return groupCronLines(lineas);
+}
+
+/** «a», «a y b», «a, b y c». */
+function joinSpanish(partes: readonly string[]): string {
+  return partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`;
+}
+
+/**
+ * Une en una sola tarea las líneas del crontab que lanzan el mismo comando en el
+ * mismo proyecto (p. ej. `@reboot` y `0 7 * * *` del mismo script): para la persona
+ * es una tarea con varios disparadores. Programación unida (la de arranque primero),
+ * la próxima ejecución más cercana y el último lanzamiento más reciente.
+ */
+export function groupCronLines(lineas: readonly Candidata[]): Candidata[] {
+  const grupos = new Map<string, Candidata[]>();
+  for (const c of lineas) {
+    const clave = `${c.project.id}\0${c.command.trim().replace(/\s+/g, ' ')}`;
+    grupos.set(clave, [...(grupos.get(clave) ?? []), c]);
+  }
+  return [...grupos.values()].map((g) => {
+    if (g.length === 1) return g[0]!;
+    const orden = [...g].sort((a, b) => Number(b.reboot) - Number(a.reboot));
+    const proximas = g.map((c) => c.next).filter((n): n is number => n !== null);
+    const ultimos = g.map((c) => c.last).filter((n): n is number => n !== null);
+    return {
+      ...g[0]!,
+      schedule: joinSpanish([...new Set(orden.map((c) => c.schedule))]),
+      reboot: g.some((c) => c.reboot),
+      next: proximas.length > 0 ? Math.min(...proximas) : null,
+      last: ultimos.length > 0 ? Math.max(...ultimos) : null,
+      lastKnown: g.some((c) => c.lastKnown),
     };
   });
 }

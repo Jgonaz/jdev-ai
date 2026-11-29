@@ -27,6 +27,7 @@ describe('nextText', () => {
     expect(nextText({ reboot: true, next: null }, ahora)).toBe('al próximo arranque');
     expect(nextText({ reboot: false, next: f(2026, 11, 30, 7, 0) }, ahora)).toBe('mañana a las 07:00');
     expect(nextText({ reboot: false, next: null }, ahora)).toBe('sin próxima ejecución');
+    expect(nextText({ reboot: true, next: f(2026, 11, 30, 7, 0) }, ahora)).toBe('mañana a las 07:00 o al próximo arranque');
   });
 });
 
