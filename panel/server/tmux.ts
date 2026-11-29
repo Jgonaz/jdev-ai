@@ -792,33 +792,38 @@ let pegados = 0;
 const PASTE_ENTER_DELAY_MS = 120;
 
 /**
- * Envía un mensaje, también de varias líneas, a la terminal de la sesión como un
- * único pegado entre corchetes (paste-buffer -p) y pulsa Enter: los saltos de línea
- * no lo envían antes de tiempo, a diferencia de typeLine. El buffer de tmux es
- * propio de la llamada (`-b`) y se borra al pegar (`-d`). Devuelve false si la sesión no existe.
+ * Pega `texto`, también de varias líneas, en la terminal de la sesión como un único pegado entre
+ * corchetes (paste-buffer -p) y no pulsa Enter: los saltos de línea no lo envían antes de tiempo, a
+ * diferencia de typeLine. El buffer de tmux es propio de la llamada (`-b`) y se borra al pegar (`-d`).
+ * Devuelve false si la sesión no existe.
  */
-export async function pasteMessage(cfg: TmuxConfig, name: string, texto: string): Promise<boolean> {
+export async function pasteText(cfg: TmuxConfig, name: string, texto: string): Promise<boolean> {
   if (!isPanelSessionName(name)) return false;
   const buffer = `jdev-msg-${process.pid}-${++pegados}`;
-  const objetivo = `=${name}:`;
   try {
     await runTmux(cfg, ['load-buffer', '-b', buffer, '-'], texto);
     try {
       // -p: pegado entre corchetes si la aplicación lo pidió, así que los saltos de línea no pulsan Enter.
-      await runTmux(cfg, ['paste-buffer', '-p', '-d', '-b', buffer, '-t', objetivo]);
+      await runTmux(cfg, ['paste-buffer', '-p', '-d', '-b', buffer, '-t', `=${name}:`]);
     } catch (e) {
       await runTmux(cfg, ['delete-buffer', '-b', buffer]).catch(() => {});
       throw e;
     }
-    // Un respiro para que la aplicación termine de procesar el pegado: con un Enter inmediato Claude
-    // Code puede tratarlo como un salto de línea más del mensaje en vez de enviarlo.
-    await new Promise((ok) => setTimeout(ok, PASTE_ENTER_DELAY_MS));
-    await runTmux(cfg, ['send-keys', '-t', objetivo, 'Enter']);
   } catch (e) {
     if (noSession(e)) return false;
     throw e;
   }
   return true;
+}
+
+/**
+ * Pega el mensaje (pasteText) y pulsa Enter tras un respiro, sin comprobar que se envió: el chat usa
+ * sendChatMessage, que lo confirma en la pantalla. Devuelve false si la sesión no existe.
+ */
+export async function pasteMessage(cfg: TmuxConfig, name: string, texto: string): Promise<boolean> {
+  if (!(await pasteText(cfg, name, texto))) return false;
+  await new Promise((ok) => setTimeout(ok, PASTE_ENTER_DELAY_MS));
+  return pressKey(cfg, name, 'Enter');
 }
 
 /**

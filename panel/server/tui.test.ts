@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { detectTuiWindow, extractBtwAnswer, extractBtwPage, joinBtwLines, mergeBtwPages, normalizeTuiText, readPermissionDialog, readQuestionScreen, tuiTextMatches } from './tui.ts';
+import { detectTuiWindow, extractBtwAnswer, extractBtwPage, joinBtwLines, mergeBtwPages, normalizeTuiText, readPermissionDialog, readPromptInput, readQuestionScreen, tuiTextMatches } from './tui.ts';
 
 // Capturas (capture-pane -p -J) recortadas de Claude Code 2.1.319.
 const SEP = '─'.repeat(60);
@@ -431,5 +431,27 @@ describe('tuiTextMatches y normalizeTuiText', () => {
     expect(tuiTextMatches('Usar', 'Usar la rama principal del proyecto')).toBe(false);
     expect(tuiTextMatches('Otro', 'Color')).toBe(false);
     expect(tuiTextMatches('', 'Color')).toBe(false);
+  });
+});
+
+describe('readPromptInput', () => {
+  const regla = '─'.repeat(60);
+  const pie = '  ⏵⏵ auto mode on · esc to interrupt';
+  it('caja vacía (con el espacio duro de Claude Code): cadena vacía', () => {
+    expect(readPromptInput(['● hecho', '', regla, '❯\u00a0', regla, pie].join('\n'))).toBe('');
+  });
+  it('texto escrito, también partido en varias líneas', () => {
+    expect(readPromptInput([regla, '❯ hola, esto es un mensaje', '  que no cabe en una línea', regla, pie].join('\n'))).toBe(
+      'hola, esto es un mensaje que no cabe en una línea',
+    );
+    expect(readPromptInput([regla, '❯ [Pasted text #1 +12 lines]', regla].join('\n'))).toBe('[Pasted text #1 +12 lines]');
+  });
+  it('null sin caja: una fila de menú con «❯» o sin regla de cierre', () => {
+    expect(readPromptInput(['  Select model', '  ❯ 1. Default', '', '  Enter to confirm · Esc to cancel'].join('\n'))).toBeNull();
+    expect(readPromptInput([regla, '❯ a medias'].join('\n'))).toBeNull();
+    expect(readPromptInput('● listo')).toBeNull();
+  });
+  it('el eco de un mensaje enviado («❯ texto» sin regla encima) no cuenta como caja', () => {
+    expect(readPromptInput(['❯ mensaje ya enviado', '', '● respuesta', '', regla, '❯ ', regla].join('\n'))).toBe('');
   });
 });

@@ -515,7 +515,7 @@ export function ChatBody({ session, active, searching, onSearching, searchTick, 
   const btwPorPunto = useMemo(() => groupBtwByAnchor(btwTodos, conv.sessionId, items.length), [btwTodos, conv.sessionId, items.length]);
   const contextoBtw = useRef({ sessionId: conv.sessionId, anchor: items.length });
   contextoBtw.current = { sessionId: conv.sessionId, anchor: items.length };
-  const [comandoEspera, setComandoEspera] = useState(false);
+  const [esperaTerminal, setEsperaTerminal] = useState<string | null>(null);
 
   const [seguir, setSeguir] = useState(true);
   const siguiendo = useRef(seguir);
@@ -757,7 +757,13 @@ export function ChatBody({ session, active, searching, onSearching, searchTick, 
   );
 
   const alEnviar = (r: ChatSendResponse) => {
-    setComandoEspera(r.awaitingTerminal === true);
+    setEsperaTerminal(
+      r.unsubmitted === true
+        ? 'El mensaje quedó escrito en la terminal pero no se envió: ábrela y pulsa Enter.'
+        : r.awaitingTerminal === true
+          ? 'El comando espera en la terminal: ábrela para responderlo. No se envían más mensajes hasta que se cierre.'
+          : null,
+    );
     alFinal();
     conv.refrescar();
     // El mensaje llega a la transcripción en cuanto Claude lo recibe: se pregunta una vez más enseguida.
@@ -945,14 +951,14 @@ export function ChatBody({ session, active, searching, onSearching, searchTick, 
           </div>
         )}
 
-        {comandoEspera && (
+        {esperaTerminal !== null && (
           <div className="chat__wait" role="status">
             <span className="chat__waitdot" aria-hidden="true" />
-            <span className="chat__waittext">El comando espera en la terminal: ábrela para responderlo. No se envían más mensajes hasta que se cierre.</span>
+            <span className="chat__waittext">{esperaTerminal}</span>
             <button type="button" className="chat__waitbtn" onClick={onTerminal}>
               Ir a la terminal
             </button>
-            <button type="button" className="link-btn" onClick={() => setComandoEspera(false)}>
+            <button type="button" className="link-btn" onClick={() => setEsperaTerminal(null)}>
               Descartar
             </button>
           </div>

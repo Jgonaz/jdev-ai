@@ -18,7 +18,8 @@ const REAL_HARNESS = resolve(import.meta.dirname, '..', '..');
 // de la TUI que importan al chat. Con la ventana de /btw abierta pierde lo que se pega (como el real),
 // Abajo/Arriba la desplazan 3 líneas (muestra 5 de las 12 de la respuesta), PageDown no hace nada
 // (como el real), Escape la cierra y «c» queda anotada en el log (el servidor no debe pulsarla nunca).
-// Modos (argv[3]): «normal» (respuesta con scroll), «corta» (cabe entera, sin scroll) y «colgado» (/btw no termina de responder).
+// Modos (argv[3]): «normal» (respuesta con scroll), «corta» (cabe entera, sin scroll), «colgado» (/btw no termina de responder),
+// «pierde» (pinta lo pegado en la caja y se come el primer Enter, como Claude Code ocupado) y «sordo» (ningún Enter envía).
 const FALSA = `
 import { appendFileSync } from 'node:fs';
 const [log, modo] = [process.argv[2], process.argv[3]];
@@ -27,9 +28,10 @@ const ALTO = 5;
 const RESPUESTA = Array.from({ length: TOTAL }, (_, i) => 'Línea ' + (i + 1) + ' de la respuesta.');
 let ventana = null;
 let texto = '';
+let enterPerdido = false;
 const pinta = (lineas) => process.stdout.write('\\x1b[2J\\x1b[H' + lineas.join('\\r\\n') + '\\r\\n');
-const caja = ['─'.repeat(40), '❯ ', '─'.repeat(40), '  ⏵⏵ auto mode on (shift+tab to cycle)'];
-const reposo = () => pinta(['● listo', '', ...caja]);
+const caja = (t = '') => ['─'.repeat(40), '❯ ' + t, '─'.repeat(40), '  ⏵⏵ auto mode on (shift+tab to cycle)'];
+const reposo = (t = '') => pinta(['● listo', '', ...caja(t)]);
 const btw = () => {
   const { pregunta, listo, desde } = ventana;
   const pie = TOTAL > ALTO ? '↑/↓ to scroll · c to copy · f to fork · Esc to close' : '⇧←/→ to browse · c to copy · f to fork · x to clear history · Esc to close';
@@ -58,9 +60,18 @@ process.stdin.on('data', (d) => {
     return;
   }
   texto += s.replace(/\\x1b\\[20[01]~/g, '');
-  if (!texto.endsWith('\\r')) return;
+  if (texto.endsWith('\\r') && (modo === 'sordo' || (modo === 'pierde' && !enterPerdido))) {
+    enterPerdido = true;
+    texto = texto.slice(0, -1);
+    appendFileSync(log, 'ENTER_PERDIDO\\n');
+  }
+  if (!texto.endsWith('\\r')) {
+    if (modo === 'pierde' || modo === 'sordo') reposo(texto);
+    return;
+  }
   const linea = texto.slice(0, -1);
   texto = '';
+  if (modo === 'pierde') reposo();
   if (linea.startsWith('/btw ')) {
     const pregunta = linea.slice(5);
     ventana = { pregunta, listo: false, desde: 0 };
@@ -198,6 +209,21 @@ describe('sendChatMessage con una TUI falsa en tmux real', () => {
     const t0 = Date.now();
     expect(await sendChatMessage(cfg, s, '/home/u/archivo.ts falla', opciones())).toEqual({ status: 200, body: { sent: true } });
     expect(Date.now() - t0).toBeLessThan(timing.commandWatchMs);
+  });
+
+  it('si el primer Enter se pierde y el texto sigue en la caja, repite Enter y el mensaje llega una sola vez', async () => {
+    const s = await sesion('pierde');
+    expect(await sendChatMessage(cfg, s, 'reintenta', opciones())).toEqual({ status: 200, body: { sent: true } });
+    expect(lineasDeLog()).toContain('ENTER_PERDIDO');
+    await vi.waitFor(() => expect(lineasDeLog().filter((l) => l === 'MSG "reintenta"')).toHaveLength(1));
+  });
+
+  it('si ningún Enter lo envía, responde unsubmitted y el texto queda en la caja', async () => {
+    const s = await sesion('sordo');
+    const r = await sendChatMessage(cfg, s, 'atascado', { timing: { ...timing, submitCheckMs: 300, submitRetries: 1 } });
+    expect(r).toEqual({ status: 200, body: { sent: true, unsubmitted: true } });
+    expect(lineasDeLog().filter((l) => l === 'ENTER_PERDIDO').length).toBeGreaterThanOrEqual(2);
+    expect((await tmuxCli('capture-pane', '-p', '-t', `=${s}:`)).stdout).toContain('❯ atascado');
   });
 
   it('/btw sin pregunta no se queda esperando para siempre', async () => {

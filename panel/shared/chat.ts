@@ -62,6 +62,8 @@ export type ChatSendResponse = {
   pending?: boolean;
   /** Tras un comando se abrió una ventana o un menú de Claude que espera en la terminal. */
   awaitingTerminal?: boolean;
+  /** El texto llegó a la caja de entrada de la terminal pero Enter no lo envió: sigue allí, sin enviar. */
+  unsubmitted?: boolean;
 };
 
 /** Código del 409 cuando la terminal tiene abierta una ventana o un menú de Claude. */

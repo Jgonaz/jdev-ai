@@ -455,3 +455,32 @@ export function readPermissionDialog(captura: string): TuiPermissionDialog | nul
   }
   return null;
 }
+
+// ---------------------------------------------------------------- Caja de entrada
+//
+//   ────────────────────────────
+//   ❯ texto escrito (las líneas que no caben siguen
+//     con sangría)
+//   ────────────────────────────
+
+const REGLA_CAJA = /^─{10,}/;
+
+/**
+ * Lo que hay escrito en la caja de entrada de Claude Code («❯ …» entre dos reglas), con los espacios
+ * normalizados: '' si está vacía y null si no se ve la caja (hay una ventana encima o la TUI cambió).
+ * Un pegado largo aparece como «[Pasted text #1 +N lines]», que también cuenta como texto.
+ */
+export function readPromptInput(captura: string): string | null {
+  const ls = lineas(captura);
+  for (let i = ls.length - 1; i > 0; i--) {
+    const m = /^❯(?:\s(.*))?$/.exec(ls[i]!);
+    if (!m || !REGLA_CAJA.test(ls[i - 1]!)) continue;
+    const partes = [m[1] ?? ''];
+    for (let j = i + 1; j < ls.length; j++) {
+      if (REGLA_CAJA.test(ls[j]!)) return normalizeTuiText(partes.join(' '));
+      partes.push(ls[j]!);
+    }
+    return null; // sin regla de cierre no es la caja
+  }
+  return null;
+}

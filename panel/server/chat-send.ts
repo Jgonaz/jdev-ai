@@ -8,15 +8,19 @@
 //    (desplazándola con Abajo y uniendo las pantallas por solapamiento si no cabe) y se cierra con
 //    Escape. Nunca se pulsa «c»: Claude copiaría también con la herramienta nativa del sistema
 //    (en WSL, clip.exe) y pisaría el portapapeles de la persona, sin que el servidor pueda evitarlo.
+//  - Tras pegar se espera a que la caja de entrada deje de cambiar, se pulsa Enter y se confirma
+//    que la caja se vació. Si el Enter se perdió (Claude aún procesaba el pegado, o lo usó para
+//    aceptar una sugerencia de autocompletado), se repite; si aun así el texto sigue en la caja,
+//    se responde `unsubmitted` para que el chat avise de que espera en la terminal.
 //  - Un `/comando` que abre un menú o una ventana (`/model`) se avisa como pendiente en la terminal.
 //
 // Un cerrojo por sesión impide que dos envíos se mezclen mientras uno espera.
 
 import { TUI_BUSY_CODE, TUI_BUSY_MESSAGE, isSlashCommand, parseBtw } from '../shared/chat.ts';
 import type { BtwAnswer, ChatSendResponse } from '../shared/chat.ts';
-import { capturePane, pasteMessage, pressKey } from './tmux.ts';
+import { capturePane, pasteText, pressKey } from './tmux.ts';
 import type { TmuxConfig } from './tmux.ts';
-import { detectTuiWindow, extractBtwAnswer, extractBtwPage, joinBtwLines, mergeBtwPages } from './tui.ts';
+import { detectTuiWindow, extractBtwAnswer, extractBtwPage, joinBtwLines, mergeBtwPages, readPromptInput } from './tui.ts';
 
 export type ChatSendTiming = {
   /** Cada cuánto se mira la pantalla. */
@@ -35,6 +39,16 @@ export type ChatSendTiming = {
   maxScrollSteps: number;
   /** Cuánto se espera a que la ventana se cierre tras Escape. */
   closeWaitMs: number;
+  /** Respiro mínimo entre el pegado y el Enter. */
+  pasteMinMs: number;
+  /** Tope de espera a que la caja de entrada deje de cambiar tras el pegado. */
+  pasteSettleMs: number;
+  /** Cada cuánto se mira la caja de entrada al pegar y al confirmar el envío. */
+  submitPollMs: number;
+  /** Tras cada Enter, cuánto se espera a que la caja se vacíe antes de repetirlo. */
+  submitCheckMs: number;
+  /** Enter que se repiten como mucho si el texto sigue en la caja. */
+  submitRetries: number;
 };
 
 export const DEFAULT_TIMING: ChatSendTiming = {
@@ -46,6 +60,11 @@ export const DEFAULT_TIMING: ChatSendTiming = {
   scrollWaitMs: 120,
   maxScrollSteps: 200,
   closeWaitMs: 1500,
+  pasteMinMs: 120,
+  pasteSettleMs: 1500,
+  submitPollMs: 100,
+  submitCheckMs: 1500,
+  submitRetries: 2,
 };
 
 export type ChatSendOptions = {
@@ -91,7 +110,9 @@ export async function sendChatMessage(cfg: TmuxConfig, name: string, texto: stri
     // Con una ventana abierta el mensaje se pierde (o responde a un diálogo): no se pega.
     if (detectTuiWindow(pantalla) !== null) return { status: 409, body: { error: TUI_BUSY_MESSAGE, code: TUI_BUSY_CODE } };
 
-    if (!(await pasteMessage(cfg, name, texto))) return NO_EXISTE;
+    const enviado = await pegaYEnvia(cfg, name, texto, t);
+    if (enviado === null) return NO_EXISTE;
+    if (!enviado) return { status: 200, body: { sent: true, unsubmitted: true } };
 
     const btw = parseBtw(texto);
     if (btw) return { status: 200, body: await esperaBtw(cfg, name, btw.question, t) };
@@ -107,6 +128,40 @@ export async function sendChatMessage(cfg: TmuxConfig, name: string, texto: stri
     }
     return { status: 200, body: { sent: true } };
   });
+}
+
+/** Lo que hay en la caja de entrada, o null si no se ve (con una ventana encima tampoco cuenta). */
+const cajaDe = (pantalla: string): string | null => (detectTuiWindow(pantalla) !== null ? null : readPromptInput(pantalla));
+
+/**
+ * Pega el texto, espera a que la caja de entrada deje de cambiar (Claude Code tarda en procesar un pegado,
+ * más si está ocupado pintando) y pulsa Enter. Confirma que se envió viendo la caja vacía, o que ya no se ve
+ * (abrió una ventana); si el texto sigue ahí, repite el Enter. true si se envió, false si el texto se quedó
+ * en la caja y null si la sesión no existe. Sin caja reconocible (otra versión de la TUI) se da por enviado.
+ */
+async function pegaYEnvia(cfg: TmuxConfig, name: string, texto: string, t: ChatSendTiming): Promise<boolean | null> {
+  if (!(await pasteText(cfg, name, texto))) return null;
+  await espera(t.pasteMinMs);
+  let previa: string | null | undefined;
+  for (const limite = Date.now() + t.pasteSettleMs; Date.now() < limite; ) {
+    const pantalla = await capturePane(cfg, name);
+    if (pantalla === null) return null;
+    const caja = cajaDe(pantalla);
+    if (caja === previa) break;
+    previa = caja;
+    await espera(t.submitPollMs);
+  }
+  for (let intento = 0; intento <= t.submitRetries; intento++) {
+    if (!(await pressKey(cfg, name, 'Enter'))) return null;
+    for (const limite = Date.now() + t.submitCheckMs; Date.now() < limite; ) {
+      await espera(t.submitPollMs);
+      const pantalla = await capturePane(cfg, name);
+      if (pantalla === null) return null;
+      const caja = cajaDe(pantalla);
+      if (caja === null || caja === '') return true;
+    }
+  }
+  return false;
 }
 
 /**
