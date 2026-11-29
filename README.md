@@ -793,6 +793,25 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   curso y worktrees, el último registro y los accesos a sus terminales, su
   backlog y una sesión nueva; al lado, las últimas entradas del historial.
   Solo lee: no mueve, marca ni cierra nada.
+- **Tareas programadas.** En Inicio, entre «Necesita tu atención» y «Tu
+  actividad», lista las tareas de tu equipo que pertenecen a un proyecto
+  visible o al harness: las líneas de tu crontab (`crontab -l`) y tus timers de
+  `systemd --user` cuyo comando contiene la ruta del proyecto (las demás no se
+  muestran). Cada una indica cuándo se ejecuta en lenguaje natural («cada día a
+  las 07:00», «al arrancar la distro»), su próxima ejecución («al próximo
+  arranque» en `@reboot`), su último lanzamiento (el journal de cron de los
+  últimos 7 días, donde `@reboot` cuenta como el último arranque de cron, o los
+  datos del timer) y si se ha lanzado hoy, ordenadas por próxima ejecución. Si
+  no hay ninguna, la sección no aparece. Cron no guarda si una tarea acabó
+  bien, así que el proyecto puede declararlo en `.agent/jobs.yaml`: un nombre,
+  un comando de estado que el panel ejecuta (sin shell, con la raíz del
+  proyecto como carpeta, sin entrada y con 5 s de límite) para mostrar su
+  primera línea y su estado según `✔`, `✖`, `⏳` o `⚠`, y una carpeta de
+  registros de la que muestra el archivo más reciente (formato en
+  [`rules/scheduled-jobs.md`](rules/scheduled-jobs.md)). Solo lee: no crea,
+  edita ni lanza tareas, y un `jobs.yaml` no válido, un journal ilegible o un
+  comando de estado que falla no afectan al resto de Inicio. El resultado se
+  reutiliza 60 s.
 - **Tu actividad.** En Inicio, entre «Necesita tu atención» y «Proyectos»,
   resume cuánto has trabajado con Claude Code y Codex: tokens de salida (con
   entrada y caché), sesiones, respuestas y horas activas frente al periodo

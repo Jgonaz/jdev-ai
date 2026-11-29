@@ -27,6 +27,7 @@ import type {
 import type { Blocker, RemovalCheck } from '../shared/project-removal.ts';
 import type { ProjectGitInfo } from '../shared/project-info.ts';
 import type { ActivityAgent, ActivityRange, ActivityResponse } from '../shared/activity.ts';
+import type { JobsResponse } from '../shared/jobs.ts';
 import type { AnswerRequest, AnswerResponse, ChatSendResponse, PromptResponse } from '../shared/chat.ts';
 import type { ConversationResponse, FollowKind, FollowResponse } from '../shared/follow.ts';
 import type { SettingsPatch } from './lib/settingsPatch.ts';
@@ -212,6 +213,8 @@ export const api = {
   /** Archivos cambiados por proyecto visible (barra lateral de Cambios); null si no se pudo calcular. */
   changesSummary: (signal?: AbortSignal) => request<{ projects: Record<string, number | null> }>('/api/changes', { signal }).then((r) => r.projects),
   overview: (signal?: AbortSignal) => request<Overview>('/api/overview', { signal }),
+  /** Tareas programadas (crontab y timers de systemd --user) de los proyectos visibles. */
+  jobs: (signal?: AbortSignal) => request<JobsResponse>('/api/jobs', { signal }),
   activity: (range: ActivityRange, agent: ActivityAgent, signal?: AbortSignal) =>
     request<ActivityResponse>(`/api/activity?${new URLSearchParams({ range, agent }).toString()}`, { signal }),
   history: (signal?: AbortSignal) => request<{ entries: HistoryEntry[] }>('/api/history', { signal }).then((r) => r.entries),

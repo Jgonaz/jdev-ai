@@ -35,6 +35,8 @@ import { ActivityIndex } from './activity-index.ts';
 import { buildActivity } from './activity-query.ts';
 import { ACTIVITY_AGENTS, ACTIVITY_RANGES } from '../shared/activity.ts';
 import type { ActivityAgent, ActivityRange } from '../shared/activity.ts';
+import { JobsService } from './jobs.ts';
+import type { Exec as JobsExec } from './jobs.ts';
 import { buildOverview, readGitName } from './overview.ts';
 import type { Overview } from './overview.ts';
 import { RunController, RunError, runSessionOf } from './runner.ts';
@@ -155,6 +157,8 @@ export type ServerOptions = {
   /** Límites en bytes de /api/image y /api/uploads, para pruebas. */
   imageMaxBytes?: number;
   uploadMaxBytes?: number;
+  /** Ejecutor de crontab, journalctl, systemctl y los comandos de estado de Inicio › «Tareas programadas»; solo las pruebas lo cambian. */
+  jobsExec?: JobsExec;
   /** Intervalos de relectura (ms), para pruebas. */
   pollMs?: number;
   stateFallbackMs?: number;
@@ -434,6 +438,23 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     });
     return valor;
   }
+
+  // Tareas programadas de Inicio (crontab, timers de systemd --user y .agent/jobs.yaml de cada
+  // proyecto), solo lectura y con caché de 60 s (ver jobs.ts). La visibilidad se lee de los
+  // ajustes actuales, como en el resumen.
+  const tareas = new JobsService({
+    exec: opts.jobsExec,
+    projects: async () => {
+      const ajustes = readSettings(opts.configDir).projects;
+      return (await sesiones.projectList()).map((p) => ({
+        id: p.id,
+        name: p.name,
+        path: p.path,
+        harness: p.harness,
+        visible: (Object.hasOwn(ajustes, p.id) ? ajustes[p.id]!.visible : undefined) ?? true,
+      }));
+    },
+  });
 
   function broadcast(mensaje: unknown): void {
     const tipo = (mensaje as { type?: unknown } | null)?.type;
@@ -1852,6 +1873,15 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         return;
       }
       sendJson(res, 200, await overview());
+      return;
+    }
+    if (pathname === '/api/jobs') {
+      if (metodo !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendJson(res, 405, { error: 'método no permitido' });
+        return;
+      }
+      sendJson(res, 200, await tareas.get());
       return;
     }
     if (pathname === '/api/activity') {

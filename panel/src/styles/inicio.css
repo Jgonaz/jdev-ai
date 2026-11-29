@@ -445,6 +445,97 @@ a.pcard__last-text:hover {
   flex: 0 0 40px;
 }
 
+/* Tareas programadas */
+.inicio__jobs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.job {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-surface);
+}
+.job__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.job__title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.job__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.job__project {
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.job__status {
+  font-family: var(--font-term);
+  font-size: var(--text-sm);
+  color: var(--fg-soft);
+  overflow-wrap: anywhere;
+}
+.job__status--ok {
+  color: var(--working-text);
+}
+.job__status--failed {
+  color: var(--danger-text);
+}
+.job__status--running,
+.job__status--pending {
+  color: var(--waiting-text);
+}
+.job__status--unavailable {
+  color: var(--fg-muted);
+  font-style: italic;
+}
+.job__facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px 16px;
+}
+.job__fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.job__fact dt {
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+.job__fact dd {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--fg-soft);
+  overflow-wrap: anywhere;
+}
+.job__today {
+  color: var(--fg-muted);
+}
+.job__log {
+  font-family: var(--font-term);
+  font-size: var(--text-sm);
+}
+
 /* Actividad reciente */
 .activity {
   list-style: none;

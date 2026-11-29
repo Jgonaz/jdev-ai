@@ -36,6 +36,9 @@ en esa carpeta; estos pasos dejan el resto listo.
 4. Si el proyecto no tiene `AGENTS.md`, propón crearlo a partir de su código y
    su documentación, con un `CLAUDE.md` que lo importe (`@AGENTS.md`).
 5. Propón ignorar `/.agent/history/` en el Git del proyecto.
+6. Si el proyecto tiene tareas programadas en el crontab o en `systemd --user`,
+   propón declararlas en `.agent/jobs.yaml` para que el panel muestre su
+   estado (contrato en [`scheduled-jobs.md`](scheduled-jobs.md)).
 
-Los pasos 4 y 5 escriben en el repositorio del proyecto: hazlos solo tras
+Los pasos 4, 5 y 6 escriben en el repositorio del proyecto: hazlos solo tras
 confirmación y con commit solo si la persona lo pide.

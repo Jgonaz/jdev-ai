@@ -11,6 +11,7 @@ No añadas una regla compartida hasta que exista una necesidad real.
 - [`user-guides.md`](user-guides.md): criterios para crear documentación didáctica orientada a desarrolladores y usuarios.
 - [`images.md`](images.md): cuándo proponer imágenes generadas y cómo delegarlas en Codex.
 - [`new-project.md`](new-project.md): pasos al añadir un proyecto, incluido su comando de arranque en el panel.
+- [`scheduled-jobs.md`](scheduled-jobs.md): contrato opcional `.agent/jobs.yaml` para que el panel muestre las tareas programadas de un proyecto y su estado.
 - [`surface.md`](surface.md): cómo mostrar y recibir imágenes según trabajes en el panel gráfico o en una terminal.
 - [`design.md`](design.md): cuándo proponer cerrar los diseños en Claude Design antes de implementar interfaz.
 - [`worktrees.md`](worktrees.md): cuándo aislar un cambio grande en un worktree y cómo integrarlo.

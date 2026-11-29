@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.ts';
 import { IconPlus } from '../components/Icons.tsx';
 import { ActivitySection } from '../components/inicio/ActivitySection.tsx';
+import { JobsSection } from '../components/inicio/JobsSection.tsx';
 import { TerminateDialog } from '../components/terminales/TerminateDialog.tsx';
 import { Monogram } from '../components/Monogram.tsx';
 import { StatusLight } from '../components/StatusLight.tsx';
@@ -425,6 +426,9 @@ export function InicioScreen({ onGoToTerminal }: { onGoToTerminal: () => void })
                 </p>
               )}
             </section>
+
+            {/* Tareas programadas de los proyectos (cron y systemd --user): sin ninguna, no aparece. */}
+            <JobsSection />
 
             {/* Solo con los ajustes ya cargados: si no, con el valor por defecto se montaría
                 (y pediría /api/activity, que arranca el indexador) aunque esté apagada.
