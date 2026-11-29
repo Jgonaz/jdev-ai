@@ -1,7 +1,6 @@
 import { Fragment, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { archivedEntries, notArchived } from '../../lib/archive.ts';
-import { canArchive } from '../../lib/projectArchive.ts';
 import { RECENT_COLLAPSED, agoLabel, groupRecent, recentPlace, visibleRecent } from '../../lib/recent.ts';
 import { groupSessions, isRunning, sessionMeta, visualState } from '../../lib/sessions.ts';
 import { mergeGroups } from '../../lib/sidebarGroups.ts';
@@ -194,22 +193,17 @@ function Group({
   projectMenu: ProjectHandlers;
 }) {
   const { visible, openSession } = useWorkspace();
-  // Menú de la cabecera («Archivar proyecto»): el harness no lo tiene y conserva el menú nativo.
-  const archivable = canArchive(g.project);
   return (
     <section className="group" aria-label={g.project.name}>
+      {/* Menú de la cabecera (nombre visible, propiedades y archivar) con el botón derecho o la tecla de menú. */}
       <div
         className="group__head"
-        {...(archivable
-          ? {
-              tabIndex: 0,
-              role: 'group',
-              'aria-label': `${g.project.name}: menú del proyecto con el botón derecho o Mayús+F10`,
-              onContextMenu: (e: MouseEvent<HTMLElement>) => projectMenu.onContextMenu(e, g.project),
-              // También vale la tecla de menú estando en los botones de dentro (+ y ▶): suben hasta aquí.
-              onKeyDown: (e: KeyboardEvent<HTMLElement>) => projectMenu.onKeyDown(e, g.project),
-            }
-          : {})}
+        tabIndex={0}
+        role="group"
+        aria-label={`${g.project.name}: menú del proyecto con el botón derecho o Mayús+F10`}
+        onContextMenu={(e: MouseEvent<HTMLElement>) => projectMenu.onContextMenu(e, g.project)}
+        // También vale la tecla de menú estando en los botones de dentro (+ y ▶): suben hasta aquí.
+        onKeyDown={(e: KeyboardEvent<HTMLElement>) => projectMenu.onKeyDown(e, g.project)}
       >
         <Monogram project={g.project} />
         <span className="group__name">{g.project.name}</span>
@@ -229,7 +223,12 @@ function Group({
         </Fragment>
       ))}
       {g.pending.length > 0 && <Pending project={g.project} items={g.pending} ahora={ahora} menu={conversationMenu} />}
-      {g.done.length > 0 && <Finished project={g.project} items={g.done} ahora={ahora} menu={conversationMenu} />}
+      {g.done.length > 0 ? (
+        <Finished project={g.project} items={g.done} ahora={ahora} menu={conversationMenu} />
+      ) : (
+        // Sin «Terminadas», la misma línea a todo el ancho cierra el proyecto para que no se pegue al siguiente.
+        <div className="group__end" aria-hidden="true" />
+      )}
     </section>
   );
 }

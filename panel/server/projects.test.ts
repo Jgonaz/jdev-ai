@@ -78,15 +78,18 @@ describe('listProjects', () => {
 
   it('asigna colores por orden alfabético y aplica los overrides', async () => {
     const p = await listProjects(harness, {
-      fitnessia: { mono: 'FX', color: '#010203', visible: false },
+      fitnessia: { mono: 'FX', color: '#010203', visible: false, name: 'Fitness IA' },
     });
     const por = Object.fromEntries(p.map((x) => [x.id, x]));
     expect(por['balanz.io']!.color).toBe(PALETTE[0]);
+    expect(por['balanz.io']!.name).toBe('balanz.io');
     expect(por['jdev-ai']!.color).toBe(PALETTE[2]);
     expect(por.fitnessia).toMatchObject({
       mono: 'FX',
       color: '#010203',
       visible: false,
+      // El nombre visible no cambia el id ni el monograma por defecto.
+      name: 'Fitness IA',
       defaultMono: 'FI',
       defaultColor: PALETTE[1],
     });

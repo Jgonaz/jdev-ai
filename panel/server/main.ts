@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { extname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
+import { dirname, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 import { spawn } from 'node-pty';
 import type { IPty } from 'node-pty';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -40,6 +40,7 @@ import type { Overview } from './overview.ts';
 import { RunController, RunError, runSessionOf } from './runner.ts';
 import { RemovalError, checkRemoval, removeProject } from './project-removal.ts';
 import type { RemovalDeps } from './project-removal.ts';
+import { projectGitInfo } from './project-info.ts';
 import { listProjects } from './projects.ts';
 import { ProjectsWatcher } from './projects-watch.ts';
 import type { Project } from './projects.ts';
@@ -1168,7 +1169,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     url: URL,
     metodo: string,
   ): Promise<void> {
-    const m = /^\/api\/projects\/([^/]+)(?:\/(backlog|guides|skills|mcps|changes|run|removal-check)(?:\/(.*))?)?$/.exec(pathname);
+    const m = /^\/api\/projects\/([^/]+)(?:\/(backlog|guides|skills|mcps|changes|run|removal-check|info)(?:\/(.*))?)?$/.exec(pathname);
     if (!m) {
       sendJson(res, 404, { error: 'no encontrado' });
       return;
@@ -1201,6 +1202,22 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         return;
       }
       await removalApi(req, res, proyecto, recurso === undefined ? 'DELETE' : 'GET', metodo);
+      return;
+    }
+
+    // Propiedades de Git del proyecto («Ver propiedades» de la barra lateral), solo leyendo.
+    if (recurso === 'info') {
+      if (resto !== '') {
+        sendJson(res, 404, { error: 'no encontrado' });
+        return;
+      }
+      if (!soloMetodo('GET')) return;
+      try {
+        sendJson(res, 200, await projectGitInfo(proyecto.path, dirname(proyecto.path)));
+      } catch (e) {
+        console.error('Error leyendo las propiedades del proyecto:', e);
+        sendJson(res, 500, { error: 'No se pudo leer el estado de Git del proyecto.' });
+      }
       return;
     }
 

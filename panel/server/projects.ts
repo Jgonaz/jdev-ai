@@ -15,6 +15,7 @@ export type Worktree = { name: string; path: string; branch: string | null };
 
 export type Project = {
   id: string;
+  /** Nombre visible: el propio de Ajustes o, sin él, el de la carpeta (`id`). */
   name: string;
   path: string;
   harness: boolean;
@@ -122,7 +123,7 @@ export async function listProjects(
       const run = await resolveRun(e.path, ov.run);
       return {
         id: e.id,
-        name: e.id,
+        name: ov.name ?? e.id,
         path: e.path,
         harness: e.harness,
         branch: await currentBranch(e.path),

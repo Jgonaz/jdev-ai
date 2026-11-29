@@ -5,8 +5,12 @@ import { useSettings } from '../../state/SettingsContext.tsx';
 import type { ProjectInfo } from '../../types.ts';
 import { ContextMenu } from '../ContextMenu.tsx';
 import type { MenuAction } from '../ContextMenu.tsx';
-import { IconArchive, IconRestore, IconTrash } from '../Icons.tsx';
+import { IconArchive, IconInfo, IconPencil, IconRestore, IconTrash } from '../Icons.tsx';
 import { DeleteProjectDialog } from './DeleteProjectDialog.tsx';
+import { ProjectNameDialog } from './ProjectNameDialog.tsx';
+import { ProjectPropertiesDialog } from './ProjectPropertiesDialog.tsx';
+
+type Dialogo = 'nombre' | 'propiedades' | 'eliminar';
 
 type Target = { id: number; project: ProjectInfo; x: number; y: number; origin: HTMLElement | null };
 
@@ -15,9 +19,11 @@ type Target = { id: number; project: ProjectInfo; x: number; y: number; origin: 
 const KEY_GUARD_MS = 500;
 
 /**
- * Menú contextual de un proyecto de la barra lateral. En la cabecera de un
- * proyecto visible ofrece «Archivar proyecto» (no al harness); en «Proyectos
- * archivados», «Restaurar» y «Eliminar del disco…» (esta no para el harness).
+ * Menú contextual de un proyecto de la barra lateral, encabezado por el nombre
+ * de su carpeta (no seleccionable). En la cabecera de un proyecto visible, harness
+ * incluido, ofrece «Cambiar el nombre por el que se muestra…» y «Ver propiedades»
+ * y, salvo en el harness, «Archivar proyecto»; en «Proyectos archivados»,
+ * «Restaurar» y «Eliminar del disco…» (esta no para el harness).
  * Se abre con clic derecho, la tecla ContextMenu o Mayús+F10 y, en las filas
  * archivadas, también con un clic. El llamador pasa los manejadores a cada
  * elemento y coloca `menu` una sola vez; `open` indica si hay un menú abierto.
@@ -80,37 +86,44 @@ function Host({ target, onDone }: { target: Target; onDone: (id: number) => void
   const { project, x, y, origin, id } = target;
   const { update } = useSettings();
   const [menuAbierto, setMenuAbierto] = useState(true);
-  const [eliminando, setEliminando] = useState(false);
+  const [dialogo, setDialogo] = useState<Dialogo | null>(null);
   const devolverFoco = useRef(false);
 
   useEffect(() => {
-    if (menuAbierto || eliminando) return;
+    if (menuAbierto || dialogo) return;
     if (devolverFoco.current && origin?.isConnected) origin.focus();
     onDone(id);
-  }, [menuAbierto, eliminando, origin, id, onDone]);
+  }, [menuAbierto, dialogo, origin, id, onDone]);
 
   const actions: MenuAction[] = [];
+  if (project.visible) {
+    actions.push(
+      { id: 'nombre', label: 'Cambiar el nombre por el que se muestra…', icon: <IconPencil size={14} />, onSelect: () => setDialogo('nombre') },
+      { id: 'propiedades', label: 'Ver propiedades', icon: <IconInfo size={14} />, onSelect: () => setDialogo('propiedades') },
+    );
+  }
   if (canArchive(project)) {
-    actions.push({ id: 'archivar', label: 'Archivar proyecto', icon: <IconArchive size={14} />, onSelect: () => update(archivePatch(project.id, true)) });
+    actions.push({ id: 'archivar', label: 'Archivar proyecto', icon: <IconArchive size={14} />, separatorBefore: true, onSelect: () => update(archivePatch(project.id, true)) });
   }
   if (!project.visible) {
     actions.push({ id: 'restaurar', label: 'Restaurar', icon: <IconRestore size={14} />, onSelect: () => update(archivePatch(project.id, false)) });
   }
   if (canDelete(project)) {
-    actions.push({ id: 'eliminar', label: 'Eliminar del disco…', icon: <IconTrash size={14} />, danger: true, onSelect: () => setEliminando(true) });
+    actions.push({ id: 'eliminar', label: 'Eliminar del disco…', icon: <IconTrash size={14} />, danger: true, onSelect: () => setDialogo('eliminar') });
   }
 
-  // Sin acciones que ofrecer (el harness visible) no hay menú que cerrar: se retira el anfitrión.
-  const sinAcciones = actions.length === 0;
-  useEffect(() => {
-    if (sinAcciones) onDone(id);
-  }, [sinAcciones, id, onDone]);
+  // Al cerrar un diálogo, el foco vuelve a la cabecera si sigue ahí (al eliminar, desaparece).
+  const cerrarDialogo = () => {
+    devolverFoco.current = true;
+    setDialogo(null);
+  };
 
   return (
     <>
-      {menuAbierto && !sinAcciones && (
+      {menuAbierto && (
         <ContextMenu
           label={`Acciones de ${project.name}`}
+          heading={project.id}
           actions={actions}
           x={x}
           y={y}
@@ -119,14 +132,16 @@ function Host({ target, onDone }: { target: Target; onDone: (id: number) => void
             setMenuAbierto(false);
           }}
           onPick={(a) => {
-            // Al archivar la cabecera desaparece y al restaurar la fila también; «Eliminar» abre un diálogo propio: solo se devuelve el foco si el origen sigue ahí.
-            devolverFoco.current = a.id !== 'eliminar';
+            // Al archivar la cabecera desaparece y al restaurar la fila también; los diálogos devuelven el foco al cerrarse.
+            devolverFoco.current = a.id !== 'eliminar' && a.id !== 'nombre' && a.id !== 'propiedades';
             setMenuAbierto(false);
             a.onSelect();
           }}
         />
       )}
-      {eliminando && <DeleteProjectDialog project={project} onClose={() => setEliminando(false)} />}
+      {dialogo === 'nombre' && <ProjectNameDialog project={project} onClose={cerrarDialogo} />}
+      {dialogo === 'propiedades' && <ProjectPropertiesDialog project={project} onClose={cerrarDialogo} />}
+      {dialogo === 'eliminar' && <DeleteProjectDialog project={project} onClose={cerrarDialogo} />}
     </>
   );
 }

@@ -64,6 +64,8 @@ export function effectiveProject(p: ProjectInfo, override: ProjectOverride | und
   const propio = override?.run;
   return {
     ...p,
+    // El nombre visible de Ajustes, al instante; sin él, el de la carpeta.
+    name: override?.name?.trim() || p.id,
     mono: override?.mono ?? p.defaultMono,
     color: override?.color ?? p.defaultColor,
     visible: override?.visible ?? true,

@@ -184,6 +184,35 @@ describe('API de eliminación de proyectos', () => {
     await vi.waitFor(async () => expect((await comprobar('arranque')).ok).toBe(true));
   });
 
+  it('propiedades de Git: remoto, último commit y trabajo sin subir; solo GET y 404 si no existe', async () => {
+    const dir = dirDe('visible');
+    writeFileSync(join(dir, 'nuevo.txt'), 'n');
+    git(dir, 'commit', '-q', '--no-verify', '--allow-empty', '-m', 'sin subir');
+    const r = await api('GET', '/api/projects/visible/info');
+    expect(r.status).toBe(200);
+    const info = (await r.json()) as Json;
+    expect(info).toMatchObject({ remotes: 1, dirty: 1, stash: 0, noRemoteCommits: 0, unpushed: [{ branch: 'main', count: 1 }] });
+    expect(info.remote).toMatchObject({ name: 'origin', url: join(tmp, 'remotos', 'visible.git'), webUrl: null });
+    expect(info.lastCommit).toMatchObject({ subject: 'sin subir', author: 't' });
+    expect(info.lastCommit.date).toBeGreaterThan(0);
+    expect((await api('POST', '/api/projects/visible/info')).status).toBe(405);
+    expect((await api('GET', '/api/projects/nada/info')).status).toBe(404);
+    expect((await api('GET', '/api/projects/visible/info/x')).status).toBe(404);
+    // El harness también tiene propiedades; recién creado, sin commits ni remoto.
+    git(harness, 'init', '-q', '-b', 'main');
+    const h = await api('GET', '/api/projects/harness/info');
+    expect(h.status).toBe(200);
+    expect(await h.json()).toMatchObject({ remote: null, remotes: 0, lastCommit: null, noRemoteCommits: 0 });
+  });
+
+  it('el nombre visible de los ajustes llega a la lista de proyectos sin cambiar el id', async () => {
+    const lista = async () => ((await (await api('GET', '/api/projects')).json()) as { projects: Json[] }).projects;
+    await api('PUT', '/api/settings', { projects: { visible: { name: 'Mi web' } } });
+    await vi.waitFor(async () => expect((await lista()).find((p) => p.id === 'visible')?.name).toBe('Mi web'));
+    await api('PUT', '/api/settings', { projects: { visible: { name: null } } });
+    await vi.waitFor(async () => expect((await lista()).find((p) => p.id === 'visible')?.name).toBe('visible'));
+  });
+
   it('borra un proyecto archivado y limpio: carpeta, ajustes, lista y aviso', async () => {
     await api('PUT', '/api/settings', { projects: { limpio: { mono: 'LL', color: '#6fb7ff' } } });
     expect(ajustes().projects.limpio).toEqual({ mono: 'LL', color: '#6fb7ff', visible: false });

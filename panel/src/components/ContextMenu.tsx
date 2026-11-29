@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { clampMenu } from '../lib/menuPosition.ts';
@@ -11,6 +11,8 @@ export type MenuAction = {
   danger?: boolean;
   /** Tras elegirla, el foco vuelve al elemento que abrió el menú (p. ej. «Copiar»). */
   restoreFocus?: boolean;
+  /** Pinta un separador antes de esta opción (para agrupar las del menú). */
+  separatorBefore?: boolean;
   onSelect: () => void;
 };
 
@@ -18,17 +20,14 @@ export type MenuAction = {
 export function MenuItems({ actions, onPick }: { actions: MenuAction[]; onPick: (a: MenuAction) => void }) {
   return (
     <>
-      {actions.map((a) => (
-        <button
-          key={a.id}
-          type="button"
-          role="menuitem"
-          className={`menu__item${a.danger ? ' menu__item--danger' : ''}`}
-          onClick={() => onPick(a)}
-        >
-          {a.icon}
-          {a.label}
-        </button>
+      {actions.map((a, i) => (
+        <Fragment key={a.id}>
+          {a.separatorBefore && i > 0 && <div role="separator" className="menu__sep" />}
+          <button type="button" role="menuitem" className={`menu__item${a.danger ? ' menu__item--danger' : ''}`} onClick={() => onPick(a)}>
+            {a.icon}
+            {a.label}
+          </button>
+        </Fragment>
       ))}
     </>
   );
@@ -52,6 +51,8 @@ export function moveMenuFocus(e: KeyboardEvent, contenedor: HTMLElement | null):
 
 type Props = {
   label: string;
+  /** Rótulo no seleccionable sobre las opciones (p. ej. el nombre del repositorio), seguido de un separador. */
+  heading?: string;
   actions: MenuAction[];
   /** Punto (coordenadas de la ventana) donde se abre; se ajusta para que quepa. */
   x: number;
@@ -67,7 +68,7 @@ type Props = {
  * cierran devolviendo el foco, y un clic fuera, el desplazamiento, el cambio de
  * tamaño o perder el foco de la ventana lo cierran sin moverlo.
  */
-export function ContextMenu({ label, actions, x, y, onClose, onPick }: Props) {
+export function ContextMenu({ label, heading, actions, x, y, onClose, onPick }: Props) {
   const raiz = useRef<HTMLDivElement>(null);
   const id = useId();
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -124,6 +125,14 @@ export function ContextMenu({ label, actions, x, y, onClose, onPick }: Props) {
       onKeyDown={alPulsar}
       onContextMenu={(e) => e.preventDefault()}
     >
+      {heading && (
+        <>
+          <div className="menu__heading" title={heading}>
+            {heading}
+          </div>
+          <div role="separator" className="menu__sep" />
+        </>
+      )}
       <MenuItems actions={actions} onPick={onPick} />
     </div>,
     document.body,

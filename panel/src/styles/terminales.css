@@ -802,6 +802,21 @@
 .menu__item--danger {
   color: var(--danger);
 }
+/* Rótulo no seleccionable de un menú (el nombre del repositorio en el de un proyecto). */
+.menu__heading {
+  padding: 7px 10px 6px;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-family: var(--font-term);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu__sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
 .menu__error {
   position: absolute;
   right: 0;
@@ -1318,6 +1333,20 @@
   font-weight: 500;
 }
 .fin__line {
+  flex: 1;
+  height: 1px;
+  background: var(--fg-dim);
+  opacity: 0.6;
+}
+/* Cierre de un proyecto sin «Terminadas»: la línea de .fin__line sin rótulo, a todo el ancho y con su mismo alto. */
+.group__end {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 10px 0 26px;
+}
+.group__end::before {
+  content: '';
   flex: 1;
   height: 1px;
   background: var(--fg-dim);

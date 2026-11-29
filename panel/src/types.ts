@@ -86,7 +86,9 @@ export type AccountLimits = {
 export type Worktree = { name: string; path: string; branch: string | null };
 
 export type ProjectInfo = {
+  /** Carpeta del repositorio: el identificador estable del proyecto. */
   id: string;
+  /** Nombre visible: el propio de Ajustes o, sin él, el de la carpeta. */
   name: string;
   path: string;
   harness: boolean;

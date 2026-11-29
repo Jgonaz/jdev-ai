@@ -202,6 +202,13 @@ describe('effectiveProject', () => {
     expect(effectiveProject(p, { mono: 'XX', color: '#222222', visible: false })).toMatchObject({ mono: 'XX', color: '#222222', visible: false });
     expect(effectiveProject(p, undefined)).toMatchObject({ mono: 'BA', color: '#6fb7ff', visible: true });
   });
+
+  it('aplica el nombre visible y, sin él, vuelve al de la carpeta', () => {
+    const p = proyecto('balanz.io', { name: 'Balanz' });
+    expect(effectiveProject(p, { name: 'Web Balanz' })).toMatchObject({ id: 'balanz.io', name: 'Web Balanz', mono: 'BA' });
+    expect(effectiveProject(p, undefined).name).toBe('balanz.io');
+    expect(effectiveProject(p, { name: '  ' }).name).toBe('balanz.io');
+  });
 });
 
 describe('comando de arranque', () => {

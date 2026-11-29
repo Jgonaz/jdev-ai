@@ -259,3 +259,29 @@
   flex-direction: column;
   gap: 12px;
 }
+
+/* ---------- «Ver propiedades» de un proyecto (reutiliza la lista de .sesinfo__dl) ---------- */
+.sesinfo__dl.prjinfo {
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 9px 14px;
+}
+.prjinfo__muted,
+.prjinfo__loading {
+  color: var(--fg-faint);
+}
+.prjinfo__path {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.prjinfo__path > span {
+  flex: 1;
+  min-width: 0;
+}
+.prjinfo__path .icon-btn {
+  flex: none;
+  margin-top: -3px;
+}
+.prjinfo a {
+  color: var(--accent);
+}

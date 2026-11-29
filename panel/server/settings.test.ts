@@ -189,6 +189,19 @@ describe('ajustes', () => {
     expect(({} as Record<string, unknown>).mono).toBeUndefined();
   });
 
+  it('nombre visible de un proyecto: se guarda recortado y vacío o igual a la carpeta se quita', () => {
+    let s = updateSettings({ projects: { 'balanz.io': { name: '  Balanz web  ' } } });
+    expect(s.projects['balanz.io']).toEqual({ name: 'Balanz web' });
+    // No válidos: salto de línea, demasiado largo y no texto; se conserva el anterior.
+    for (const name of ['a\nb', 'x'.repeat(61), 7]) s = updateSettings({ projects: { 'balanz.io': { name } } });
+    expect(s.projects['balanz.io']).toEqual({ name: 'Balanz web' });
+    s = updateSettings({ projects: { 'balanz.io': { name: 'balanz.io', visible: false } } });
+    expect(s.projects['balanz.io']).toEqual({ visible: false });
+    s = updateSettings({ projects: { 'balanz.io': { name: 'Otro' } } });
+    s = updateSettings({ projects: { 'balanz.io': { name: '   ' } } });
+    expect(s.projects['balanz.io']).toEqual({ visible: false });
+  });
+
   it('escribe de forma atómica con permisos 0600 y sin temporales', () => {
     updateSettings({ theme: { name: 'contraste' } });
     const archivo = settingsPath();

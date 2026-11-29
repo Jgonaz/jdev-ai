@@ -606,9 +606,20 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   tienen su propio máximo y solo se ven dentro de los últimos 30 días) y retomar
   una la desarchiva. La lista se guarda en `~/.config/jdev-ai/archived.json` (respeta `XDG_CONFIG_HOME`; las
   sesiones que dejan de existir salen solas, máximo 500 conversaciones).
+- **Nombre visible y propiedades de un proyecto.** El menú contextual de la
+  cabecera de cada proyecto de la barra lateral (clic derecho, tecla de menú o
+  Mayús+F10; también en el harness) muestra arriba el nombre de su carpeta y, tras
+  un separador, «Cambiar el nombre por el que se muestra…» y «Ver propiedades».
+  El nombre visible (una línea de hasta 60 caracteres) sustituye al de la carpeta
+  en todo el panel y se guarda en sus ajustes (`name`); vacío o igual a la carpeta,
+  vuelve al de la carpeta. No renombra nada en el disco. «Ver propiedades» enseña
+  el nombre visible, la carpeta, la ruta (con botón de copiar), la rama, los
+  worktrees, el comando de arranque, el remoto de Git (con enlace a su web si se
+  reconoce y sin credenciales), el último commit, los cambios sin commit y los
+  commits sin subir, solo leyendo el repositorio.
 - **Archivar y eliminar proyectos.** El menú contextual de la cabecera de cada
-  proyecto de la barra lateral (clic derecho, tecla de menú o Mayús+F10; el harness no
-  lo tiene) ofrece «Archivar proyecto», que equivale a desmarcar «Visible» en
+  proyecto de la barra lateral (el del harness no lo trae) ofrece, tras otro
+  separador, «Archivar proyecto», que equivale a desmarcar «Visible» en
   Ajustes › Proyectos: no toca el disco ni termina sus sesiones y se deshace
   cuando quieras. Los archivados salen en un apartado plegable «Proyectos
   archivados (N)», debajo de «Archivadas» (plegado por defecto y oculto si está
@@ -619,11 +630,11 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   están en ningún remoto (en cualquier rama local, o un repositorio con commits
   y sin remoto), worktrees en `projects/<proyecto>.worktrees/`, sesiones del
   panel vivas, su comando de arranque en marcha o un Git que no se puede
-  consultar. Sin bloqueos, hay que escribir el nombre del proyecto para
-  confirmar, y el servidor repite la comprobación antes de borrar la carpeta
+  consultar. Sin bloqueos, hay que escribir el nombre de la carpeta del proyecto
+  (no el visible) para confirmar, y el servidor repite la comprobación antes de borrar la carpeta
   `projects/<proyecto>/` (solo un repositorio hijo directo de `projects/`, sin
-  seguir enlaces simbólicos) y quitar sus ajustes (monograma, color, arranque y
-  archivado). No se puede deshacer: los archivos que Git ignora (`.env`, datos
+  seguir enlaces simbólicos) y quitar sus ajustes (nombre visible, monograma,
+  color, arranque y archivado). No se puede deshacer: los archivos que Git ignora (`.env`, datos
   locales) no cuentan como trabajo sin guardar y se pierden. Las conversaciones
   de Claude del proyecto (`~/.claude/projects/`) no se borran.
 - **Terminal (sin agente).** En «Nueva sesión» (también desde el «+» de cada proyecto de la barra lateral, que abre el diálogo con ese proyecto y el agente por defecto, Claude salvo que lo cambies, y en el agente por defecto de la

@@ -44,7 +44,10 @@ function ProjectRow({ p }: { p: ProjectInfo }) {
   return (
     <li className="prow">
       <Monogram project={{ mono: mono || p.mono, color: p.color }} size="lg" />
-      <span className="prow__name">{p.name}</span>
+      <span className="prow__name" title={p.name !== p.id ? `Carpeta: ${p.id}` : undefined}>
+        {p.name}
+        {p.name !== p.id && <span className="prow__folder"> · {p.id}</span>}
+      </span>
       <label className="prow__label">
         Monograma
         <input

@@ -248,6 +248,11 @@
   min-width: 120px;
   font-weight: 500;
 }
+.prow__folder {
+  color: var(--fg-faint);
+  font-family: var(--font-term);
+  font-weight: 400;
+}
 .prow__label {
   display: flex;
   align-items: center;

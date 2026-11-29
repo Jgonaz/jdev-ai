@@ -14,6 +14,7 @@ import {
   THEMES,
   isSoundId,
   isValidProfileName,
+  isValidProjectName,
   isValidRunCommand,
 } from '../shared/settings-schema.ts';
 import type { ProjectOverride, Settings } from '../shared/settings-schema.ts';
@@ -53,6 +54,8 @@ const color: Hoja = (v) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 const nombre: Hoja = isValidProfileName;
 // Comando de arranque de un proyecto: una línea de hasta 500 caracteres.
 const comandoArranque: Hoja = isValidRunCommand;
+// Nombre visible de un proyecto: una línea de hasta 60 caracteres.
+const nombreProyecto: Hoja = isValidProjectName;
 
 const ESQUEMA: Record<string, Nodo> = {
   theme: { grupo: { name: enumerado(...THEMES), followSystem: booleano, accent: enumerado(...ACCENTS) } },
@@ -88,7 +91,7 @@ const ESQUEMA: Record<string, Nodo> = {
   profile: { grupo: { name: nombre } },
   startScreen: enumerado(...START_SCREENS),
   port: entero(1024, 65535),
-  projects: { registro: { mono: monograma, color, visible: booleano, run: comandoArranque } },
+  projects: { registro: { name: nombreProyecto, mono: monograma, color, visible: booleano, run: comandoArranque } },
 };
 
 type Objeto = Record<string, unknown>;
@@ -129,9 +132,11 @@ function aplicarRegistro(destino: Objeto, parche: unknown, campos: Record<string
     const actual: Objeto = esObjeto(destino[id]) && Object.hasOwn(destino, id) ? { ...destino[id] } : {};
     for (const [campo, valida] of Object.entries(campos)) {
       if (!Object.hasOwn(entrada, campo)) continue;
-      const valor = entrada[campo];
-      // Un comando de arranque vacío o solo de espacios, como null, vuelve a la detección.
-      const vacio = campo === 'run' && typeof valor === 'string' && valor.trim() === '';
+      let valor = entrada[campo];
+      // El nombre visible se guarda recortado; igual al de la carpeta no aporta nada y se quita.
+      if (campo === 'name' && typeof valor === 'string') valor = valor.trim() === id ? '' : valor.trim();
+      // Un comando de arranque o un nombre vacío o solo de espacios, como null, vuelve a lo de por defecto.
+      const vacio = (campo === 'run' || campo === 'name') && typeof valor === 'string' && valor.trim() === '';
       if (valor === null || vacio) delete actual[campo];
       else if (valida(valor)) actual[campo] = valor;
     }

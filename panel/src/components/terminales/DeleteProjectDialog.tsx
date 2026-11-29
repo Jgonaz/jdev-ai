@@ -11,7 +11,7 @@ import { Modal } from '../Modal.tsx';
 /**
  * «Eliminar del disco…» de un proyecto archivado. Al abrirse pide al servidor
  * qué se perdería: con bloqueos los enumera y solo deja cerrar; sin ellos pide
- * escribir el nombre del proyecto. El servidor repite la comprobación al borrar:
+ * escribir el nombre de su carpeta (no el visible, que puede ser otro). El servidor repite la comprobación al borrar:
  * si aparece algo nuevo (409), el diálogo pasa a mostrar los nuevos motivos.
  */
 export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo; onClose: () => void }) {
@@ -39,7 +39,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
   }, [project.id]);
 
   const bloqueado = bloqueos !== null && bloqueos.length > 0;
-  const puedeBorrar = bloqueos !== null && !bloqueado && confirmMatches(escrito, project.name) && !borrando;
+  const puedeBorrar = bloqueos !== null && !bloqueado && confirmMatches(escrito, project.id) && !borrando;
 
   const eliminar = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -102,11 +102,11 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
       ) : (
         bloqueos !== null && (
           <form id={`${idCampo}-form`} className="confirm-form" onSubmit={(e) => void eliminar(e)}>
-            <p className="confirm-text">{removalWarning(project.name)}</p>
+            <p className="confirm-text">{removalWarning(project.id)}</p>
             <p className="confirm-text">{IGNORED_FILES_NOTE}</p>
             <label className="field" htmlFor={idCampo}>
               <span className="field__label">
-                Escribe <strong>{project.name}</strong> para confirmar
+                Escribe <strong>{project.id}</strong> para confirmar
               </span>
               <input
                 id={idCampo}

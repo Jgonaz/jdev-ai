@@ -25,6 +25,7 @@ import type {
   SkillSummary,
 } from './types.ts';
 import type { Blocker, RemovalCheck } from '../shared/project-removal.ts';
+import type { ProjectGitInfo } from '../shared/project-info.ts';
 import type { ActivityAgent, ActivityRange, ActivityResponse } from '../shared/activity.ts';
 import type { AnswerRequest, AnswerResponse, ChatSendResponse, PromptResponse } from '../shared/chat.ts';
 import type { ConversationResponse, FollowKind, FollowResponse } from '../shared/follow.ts';
@@ -126,6 +127,8 @@ export const api = {
   stopProject: (proyecto: string) =>
     request<{ stopped: boolean; graceful: boolean }>(`${projectBase(proyecto)}/run`, { method: 'DELETE' }),
   /** Qué impediría eliminar del disco un proyecto archivado (ver server/project-removal.ts). */
+  /** Propiedades de Git del proyecto (remoto, último commit y trabajo sin subir), solo leyendo. */
+  projectInfo: (proyecto: string, signal?: AbortSignal) => request<ProjectGitInfo>(`${projectBase(proyecto)}/info`, { signal }),
   removalCheck: (proyecto: string, signal?: AbortSignal) => request<RemovalCheck>(`${projectBase(proyecto)}/removal-check`, { signal }),
   /** Elimina del disco un proyecto archivado; `confirm` es su nombre. Con bloqueos nuevos responde 409 y el ApiError trae `blockers`. */
   removeProject: (proyecto: string, confirm: string) =>

@@ -61,12 +61,13 @@ async function resolveProjectDir(harnessRoot: string, id: string): Promise<strin
   return dir;
 }
 
-async function git(dir: string, projectsRoot: string, args: string[]): Promise<string> {
+/** Git de solo lectura en `dir`, sin subir por encima de `ceiling` (lo comparte la consulta de propiedades). */
+export async function git(dir: string, ceiling: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', ['--no-optional-locks', '-C', dir, ...args], {
     timeout: GIT_TIMEOUT_MS,
     maxBuffer: 16 * 1024 * 1024,
     // Sin esto, un `.git` roto haría que Git subiera a un repositorio padre (el propio harness) y diera su estado.
-    env: { ...process.env, GIT_CEILING_DIRECTORIES: projectsRoot },
+    env: { ...process.env, GIT_CEILING_DIRECTORIES: ceiling },
   });
   return stdout;
 }
@@ -74,9 +75,18 @@ async function git(dir: string, projectsRoot: string, args: string[]): Promise<s
 const lines = (s: string): string[] => s.split('\n').filter((l) => l.trim() !== '');
 const num = (s: string): number => Number.parseInt(s.trim(), 10) || 0;
 
-/** Bloqueos propios de Git: cambios sin commit, stash y commits sin respaldo en un remoto. */
-async function gitBlockers(dir: string, projectsRoot: string): Promise<Blocker[]> {
-  const run = (...args: string[]) => git(dir, projectsRoot, args);
+/** Trabajo sin respaldo de un repositorio. `noRemoteCommits` solo cuenta si no hay ningún remoto (`remotes` = 0). */
+export type WorkState = {
+  dirty: number;
+  stash: number;
+  remotes: number;
+  noRemoteCommits: number;
+  unpushed: { branch: string; count: number }[];
+};
+
+/** Cambios sin commit, stash y commits sin respaldo en un remoto (por rama, y HEAD si está suelto). */
+export async function workState(dir: string, ceiling: string): Promise<WorkState> {
+  const run = (...args: string[]) => git(dir, ceiling, args);
   const [status, stash, remotes, heads, headSymbolic] = await Promise.all([
     run('status', '--porcelain', '--untracked-files=all'),
     run('stash', 'list'),
@@ -85,25 +95,31 @@ async function gitBlockers(dir: string, projectsRoot: string): Promise<Blocker[]
     run('symbolic-ref', '-q', 'HEAD').catch(() => ''),
   ]);
   const suelto = headSymbolic.trim() === '';
-  const out: Blocker[] = [];
-  const dirty = lines(status).length;
-  if (dirty > 0) out.push({ type: 'dirty', count: dirty });
-  const stashed = lines(stash).length;
-  if (stashed > 0) out.push({ type: 'stash', count: stashed });
+  const estado: WorkState = { dirty: lines(status).length, stash: lines(stash).length, remotes: lines(remotes).length, noRemoteCommits: 0, unpushed: [] };
 
-  if (lines(remotes).length === 0) {
+  if (estado.remotes === 0) {
     // Ramas, etiquetas y, con HEAD suelto, HEAD; sin `--all`, que contaría también el stash.
-    const commits = num(await run('rev-list', '--count', '--branches', '--tags', ...(suelto ? ['HEAD'] : []), '--'));
-    if (commits > 0) out.push({ type: 'no-remote', count: commits });
-    return out;
+    estado.noRemoteCommits = num(await run('rev-list', '--count', '--branches', '--tags', ...(suelto ? ['HEAD'] : []), '--'));
+    return estado;
   }
   const ramas = lines(heads).map((r) => ({ ref: r, name: r.replace(/^refs\/heads\//, '') }));
   // Con HEAD suelto sus commits pueden no estar en ninguna rama: también se comprueban.
   if (suelto) ramas.push({ ref: 'HEAD', name: 'HEAD' });
   const cuentas = await Promise.all(ramas.map(async (r) => num(await run('rev-list', '--count', r.ref, '--not', '--remotes', '--'))));
   ramas.forEach((r, i) => {
-    if (cuentas[i]! > 0) out.push({ type: 'unpushed', branch: r.name, count: cuentas[i]! });
+    if (cuentas[i]! > 0) estado.unpushed.push({ branch: r.name, count: cuentas[i]! });
   });
+  return estado;
+}
+
+/** Bloqueos propios de Git: cambios sin commit, stash y commits sin respaldo en un remoto. */
+async function gitBlockers(dir: string, projectsRoot: string): Promise<Blocker[]> {
+  const e = await workState(dir, projectsRoot);
+  const out: Blocker[] = [];
+  if (e.dirty > 0) out.push({ type: 'dirty', count: e.dirty });
+  if (e.stash > 0) out.push({ type: 'stash', count: e.stash });
+  if (e.noRemoteCommits > 0) out.push({ type: 'no-remote', count: e.noRemoteCommits });
+  for (const u of e.unpushed) out.push({ type: 'unpushed', branch: u.branch, count: u.count });
   return out;
 }
 

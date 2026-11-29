@@ -60,7 +60,19 @@ export const RUN_COMMAND_MAX = 500;
 export const isValidRunCommand = (v: unknown): v is string =>
   typeof v === 'string' && v.trim() !== '' && codePointLength(v) <= RUN_COMMAND_MAX && !new RegExp(NOMBRE_PROHIBIDO.source, 'u').test(v);
 
-export type ProjectOverride = { mono?: string; color?: string; visible?: boolean; run?: string };
+/** Longitud máxima del nombre visible de un proyecto, en caracteres (puntos de código). */
+export const PROJECT_NAME_MAX = 60;
+
+/**
+ * Nombre visible de un proyecto (el que el panel muestra en lugar de la carpeta):
+ * una línea sin caracteres de control ni separadores de línea, no vacía y de
+ * PROJECT_NAME_MAX como mucho. Lo valida el servidor y el cliente antes de guardar.
+ */
+export const isValidProjectName = (v: unknown): v is string =>
+  typeof v === 'string' && v.trim() !== '' && codePointLength(v.trim()) <= PROJECT_NAME_MAX && !new RegExp(NOMBRE_PROHIBIDO.source, 'u').test(v);
+
+/** `name` es el nombre visible; sin él, el proyecto se muestra con el nombre de su carpeta. */
+export type ProjectOverride = { name?: string; mono?: string; color?: string; visible?: boolean; run?: string };
 
 export type Settings = {
   theme: { name: (typeof THEMES)[number]; followSystem: boolean; accent: (typeof ACCENTS)[number] };
