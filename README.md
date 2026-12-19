@@ -104,7 +104,8 @@ día»: sigue el apartado «Puesta al día» de [`rules/history.md`](rules/histo
 - **Codex**: registra el mismo hook con `--config`. Codex exige revisar y
   confiar una vez en él desde `/hooks`; hasta entonces lo omite. El comando es
   idéntico en todos los proyectos, así que basta confiar una vez mientras no
-  cambie la ruta del harness.
+  cambie la ruta del harness. En el panel, revisa también el comando
+  `codex-voice-hook.ts` de `SessionStart` y `Stop` si quieres escuchar a Codex.
 - **Copilot y OpenCode**: el resumen se imprime en la terminal antes de abrirlos.
 
 El launcher no modifica archivos, instala dependencias ni inicializa OpenSpec,
@@ -348,6 +349,10 @@ pantalla de Ajustes con estos apartados:
   gota, pulso, acorde, marimba y radar) o, en WSL, entre los de Windows
   (`C:\Windows\Media`, como el «Notify Calendar»), que el panel sirve desde el
   disco sin copiarlos; con un botón para probarlos.
+- **Lectura en voz alta** permite [escuchar a Claude y Codex](docs/user-guides/lectura-piper.md)
+  desde el altavoz de cada terminal. Piper sintetiza en local. Las voces online
+  opcionales de Edge envían a Microsoft el texto que se lee. En escritorio,
+  el servidor puede obtenerlas con `uvx` y `edge-tts` sin abrir el navegador.
 - **Agentes**: el agente por defecto de las sesiones nuevas y dónde trabajan
   por defecto (checkout principal o worktree nuevo).
 - **Atajos de teclado**: la lista completa de atajos.
