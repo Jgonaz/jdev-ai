@@ -378,6 +378,13 @@ if [ "$agent_command" = "claude" ]; then
 fi
 
 if [ "$agent_command" = "codex" ]; then
+    # El panel necesita la relación exacta entre la terminal y la conversación.
+    voice_start=
+    if [ "$JDEV_SURFACE" = panel ]; then
+        voice_hook="{hooks=[{type=\"command\",command=\"node '$harness_root/panel/server/codex-voice-hook.ts'\"}]}"
+        voice_start=",$voice_hook"
+        set -- --config "hooks.Stop=[$voice_hook]" "$@"
+    fi
     exec "$agent_command" \
         --model "$codex_orchestrator_model" \
         --config "model_reasoning_effort=\"$codex_orchestrator_effort\"" \
@@ -390,7 +397,7 @@ if [ "$agent_command" = "codex" ]; then
         --config "agents.default_subagent_reasoning_effort=\"$codex_implementer_effort\"" \
         --config 'agents.implementer.description="Implementa tareas planificadas, concretas y delimitadas por el orquestador."' \
         --config "agents.implementer.config_file=\"$codex_implementer_config\"" \
-        --config "hooks.SessionStart=[{matcher=\"startup|clear\",hooks=[{type=\"command\",command=\"$hook_command\"}]}]" \
+        --config "hooks.SessionStart=[{matcher=\"startup|clear\",hooks=[{type=\"command\",command=\"$hook_command\"}]}$voice_start]" \
         ${codex_instructions_arg:+--config} ${codex_instructions_arg:+"$codex_instructions_arg"} \
         "$@"
 fi

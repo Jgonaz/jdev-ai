@@ -48,6 +48,10 @@ import { ProjectsWatcher } from './projects-watch.ts';
 import type { Project } from './projects.ts';
 import { POSSIBLY_OPEN_MS, RecentIndex, SESSION_ID } from './recent.ts';
 import { deleteTranscript } from './purge.ts';
+import { installPiper, piperStatus, synthesize, PIPER_VOICES, PiperError } from './piper.ts';
+import { EDGE_VOICES } from '../shared/voice.ts';
+import { edgeAudio, EdgeSpeechError } from './edge-speech.ts';
+import { speechChunks, voiceTurns } from './voice-turns.ts';
 import { SHELL_AGENT, SessionService } from './sessions.ts';
 import { DEFAULT_PORT, readSettings, updateSettings } from './settings.ts';
 import { checkSessionTitle } from '../shared/session-title.ts';
@@ -1710,6 +1714,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     sendJson(res, 200, { key: clave, state: entrada.state, done: resolveDone(entrada, false) });
   }
 
+  let voiceJobs = 0;
+  let installingVoice = false;
   async function api(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
     const metodo = req.method ?? 'GET';
     // Una cookie SameSite=Strict ya frena el CSRF; además, si el navegador
@@ -1720,6 +1726,109 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         sendJson(res, 403, { error: 'origen no permitido' });
         return;
       }
+    }
+    if (pathname === '/api/voice') {
+      if (metodo === 'GET') {
+        sendJson(res, 200, await piperStatus());
+        return;
+      }
+      if (metodo !== 'POST') {
+        res.setHeader('Allow', 'GET, POST');
+        sendJson(res, 405, { error: 'Método no permitido.' });
+        return;
+      }
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 2048));
+        if (!body || typeof body !== 'object' || Object.keys(body).some(k => !['action','voice','session','turn','part'].includes(k))) throw new Error();
+        if (!['install', 'turns', 'audio', 'text', 'edge-audio'].includes(body.action)) throw new Error();
+        const voice = body.voice;
+        if (body.action === 'text' && (voice !== undefined || !body.session || typeof body.turn !== 'string')) throw new Error();
+        if (body.action === 'edge-audio' && !EDGE_VOICES.some(v => v.id === voice)) throw new Error();
+        if ((body.action === 'install' || body.action === 'audio') && !PIPER_VOICES.some(v => v.id === voice)) throw new Error();
+        if (body.action === 'turns' || body.session !== undefined) {
+          if (typeof body.session?.name !== 'string' || !Number.isSafeInteger(body.session.created) ||
+              Object.keys(body.session).length !== 2) throw new Error();
+        }
+        if (['audio', 'edge-audio', 'text'].includes(body.action) && (!Number.isSafeInteger(body.part) || body.part < 0 ||
+            (body.session ? typeof body.turn !== 'string' : body.part !== 0 || body.turn !== undefined))) throw new Error();
+      } catch {
+        sendJson(res, 400, { error: 'Solicitud de voz no válida.' });
+        return;
+      }
+      if (body.action === 'install') {
+        if (installingVoice) {
+          sendJson(res, 409, { error: 'Ya hay una instalación en curso. Espera a que termine.' });
+          return;
+        }
+        installingVoice = true;
+        try {
+          await installPiper(body.voice);
+          sendJson(res, 200, await piperStatus());
+        } catch (e) {
+          sendJson(res, 503, { error: e instanceof PiperError ? e.message : 'No se pudo instalar Piper.' });
+        } finally {
+          installingVoice = false;
+        }
+        return;
+      }
+      let parts = ['Esta es la voz que leerá las respuestas de tus terminales.'];
+      if (body.session) {
+        const state = dirname(opts.stateDir ?? sessionStateDir());
+        const turns = await voiceTurns(sesiones, {
+          state, activity: opts.activityDir ?? join(state, 'activity'), codex: join(opts.codexHome ?? codexHome(), 'sessions'),
+        }, body.session.name, body.session.created, body.action === 'turns').catch(() => null);
+        if (!turns) {
+          const sessionName = body.session.name;
+          const isCodex = sesiones.list().some(s => s.name === sessionName && s.agent === 'codex');
+          sendJson(res, 409, { error: isCodex
+            ? 'No se pudo identificar una conversación principal de Codex. Revisa codex-voice-hook.ts en /hooks y vuelve a intentarlo al terminar el turno.'
+            : 'No se pudo identificar la conversación. Comprueba que la terminal sigue abierta y que Claude tiene activos los hooks del panel.' });
+          return;
+        }
+        if (body.action === 'turns') {
+          sendJson(res, 200, turns.map(t => t.id));
+          return;
+        }
+        const turn = turns.find(t => t.id === body.turn);
+        if (!turn) {
+          sendJson(res, 404, { error: 'Respuesta ya no disponible.' });
+          return;
+        }
+        parts = speechChunks(turn.text);
+      }
+      const text = parts[body.part];
+      if (!text) {
+        sendJson(res, 422, { error: 'Esta respuesta no contiene texto para leer.' });
+        return;
+      }
+      if (body.action === 'text') {
+        sendJson(res, 200, { text, count: parts.length });
+        return;
+      }
+      if (voiceJobs >= 2) {
+        sendJson(res, 429, { error: 'El servicio de voz está ocupado. Vuelve a intentarlo.' });
+        return;
+      }
+      if (res.destroyed) return;
+      const abort = new AbortController();
+      res.once('close', () => abort.abort());
+      voiceJobs++;
+      try {
+        const online = body.action === 'edge-audio';
+        const audio = await (online ? edgeAudio : synthesize)(text, body.voice, abort.signal);
+        if (res.destroyed) return;
+        res.writeHead(200, { 'Content-Type': online ? 'audio/mpeg' : 'audio/wav', 'Cache-Control': 'no-store', 'X-Voice-Parts': parts.length });
+        res.end(audio);
+      } catch (e) {
+        const error = body.action === 'edge-audio'
+          ? (e instanceof EdgeSpeechError ? e.message : 'No se pudo conectar con las voces de Microsoft.')
+          : 'No se pudo generar audio. Comprueba la voz instalada en Ajustes.';
+        if (!res.destroyed) sendJson(res, 503, { error });
+      } finally {
+        voiceJobs--;
+      }
+      return;
     }
     if (pathname === '/api/settings') {
       if (metodo === 'GET') {

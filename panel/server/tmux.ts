@@ -505,6 +505,16 @@ function noSession(e: unknown): boolean {
   return sinServidor(e) || (e instanceof TmuxError && /can't find (session|pane|window)/i.test(e.stderr));
 }
 
+/** No asociar una terminal recreada con el proceso de su predecesora. */
+export async function codexPanePid(cfg: TmuxConfig, name: string, created: number): Promise<number | null> {
+  if (!isPanelSessionName(name)) return null;
+  const format = ['#{session_name}', '#{@jdev_created}', '#{@jdev_agent}', '#{pane_current_command}', '#{pane_pid}'].join('\t');
+  const { stdout } = await runTmux(cfg, ['display-message', '-p', '-t', `=${name}:`, format]);
+  const [session, at, agent, command, pid] = stdout.trimEnd().split('\t');
+  if (session !== name || Date.parse(at ?? '') !== created || agent !== 'codex' || command !== 'codex' || !pid || !/^\d+$/.test(pid)) return null;
+  return Number(pid);
+}
+
 const SCROLL_FORMAT = ['#{pane_in_mode}', '#{scroll_position}', '#{history_size}', '#{pane_height}', '#{alternate_on}'].join('\t');
 
 /** Posición de scroll de la sesión, o null si no existe. */
