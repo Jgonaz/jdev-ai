@@ -2237,3 +2237,13 @@
 .slrow--project:focus-visible {
   color: var(--fg);
 }
+
+.voice-button[data-enabled='true'] {
+  color: var(--accent);
+  background: var(--bg-raised);
+}
+.voice-menu.menu__list {
+  min-width: min(230px, 68vw);
+  white-space: normal;
+}
+.voice-menu .hint { margin: 6px 10px; }

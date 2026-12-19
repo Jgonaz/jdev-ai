@@ -1,3 +1,5 @@
+import { queue as voiceQueue } from '../lib/voice.ts';
+import { VoiceSection } from './settings/VoiceSection.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ResizeHandle } from '../components/ResizeHandle.tsx';
 import type { PanelLimits } from '../lib/panelWidth.ts';
@@ -18,6 +20,7 @@ const SECCIONES = [
   { id: 'terminal', label: 'Terminal' },
   { id: 'proyectos', label: 'Proyectos' },
   { id: 'avisos', label: 'Avisos' },
+  { id: 'voz', label: 'Lectura en voz alta' },
   { id: 'agentes', label: 'Agentes' },
   { id: 'atajos', label: 'Atajos de teclado' },
   { id: 'servidor', label: 'Servidor local' },
@@ -41,6 +44,7 @@ export function SettingsScreen() {
   const anchoNav = usePanelWidth('ajustes-navegacion', NAV_LIMITS);
   const { reset, loaded } = useSettings();
   const [activa, setActiva] = useState<string>(SECCIONES[0].id);
+  const [voiceReset, setVoiceReset] = useState(0);
   const [confirmar, setConfirmar] = useState(false);
   const principal = useRef<HTMLElement>(null);
 
@@ -87,6 +91,7 @@ export function SettingsScreen() {
           <TerminalSection />
           <ProjectsSection />
           <NotificationsSection />
+          <VoiceSection key={voiceReset} />
           <AgentsSection />
           <ShortcutsSection />
           <ServerSection />
@@ -103,6 +108,9 @@ export function SettingsScreen() {
                   className="btn btn--danger"
                   onClick={() => {
                     reset();
+                    voiceQueue.reset();
+                    try { localStorage.removeItem('jdev-piper'); } catch { /* Almacenamiento deshabilitado. */ }
+                    setVoiceReset(n => n + 1);
                     setConfirmar(false);
                   }}
                 >

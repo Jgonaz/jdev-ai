@@ -1,3 +1,4 @@
+import type { VoiceStatus, VoiceSession, VoicePart } from '../shared/voice.ts';
 import type {
   AccountLimits,
   ArchiveList,
@@ -391,3 +392,21 @@ export async function uploadImage(archivo: Blob, tipo: string): Promise<Uploaded
   if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
   return (await res.json()) as UploadedImage;
 }
+
+export const voiceApi = {
+  status: () => request<VoiceStatus>('/api/voice'),
+  install: (voice: string) => request<VoiceStatus>('/api/voice', { method: 'POST', body: JSON.stringify({ action: 'install', voice }) }),
+  turns: (session: VoiceSession) => request<string[]>('/api/voice', { method: 'POST', body: JSON.stringify({ action: 'turns', session }) }),
+  text: (session: VoiceSession, turn: string, part: number, signal: AbortSignal) =>
+    request<{ text: string; count: number }>('/api/voice', {
+      method: 'POST', body: JSON.stringify({ action: 'text', session, turn, part }), signal,
+    }),
+  async audio(part: VoicePart, signal: AbortSignal, action: 'audio' | 'edge-audio' = 'audio') {
+    const res = await fetch('/api/voice', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...part, action }), signal,
+    });
+    if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+    return { blob: await res.blob(), count: Number(res.headers.get('X-Voice-Parts')) };
+  },
+};

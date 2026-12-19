@@ -1,3 +1,4 @@
+import { queue as voiceQueue } from '../lib/voice.ts';
 import { useEffect, useRef } from 'react';
 import { ResizeHandle } from '../components/ResizeHandle.tsx';
 import { ownerSession, parseFollowKey } from '../lib/follow.ts';
@@ -25,6 +26,12 @@ const SIDEBAR_LIMITS: PanelLimits = { min: 200, max: 480, default: 280 };
 const RIGHT_LIMITS: PanelLimits = { min: 280, max: 720, default: 320 };
 /** Igual que el `@media` de `.sidebar` en terminales.css, donde la barra pasa a tener un ancho fijo. */
 const SIDEBAR_COMPACT_QUERY = '(max-width: 800px)';
+
+// Una pestaña puede seguir abierta aunque ya no quepa en la cuadrícula.
+function VoiceLifetime({ id }: { id: string }) {
+  useEffect(() => () => voiceQueue.close(id), [id]);
+  return null;
+}
 
 /** Pantalla Terminales. Se mantiene montada (oculta) al ir a Ajustes para no perder las terminales. */
 export function TerminalesScreen({ hidden }: { hidden: boolean }) {
@@ -63,6 +70,9 @@ export function TerminalesScreen({ hidden }: { hidden: boolean }) {
 
   return (
     <div className="screen screen--terminales" hidden={hidden}>
+      {sessions.filter(s => workspace.tabs.includes(s.name)).map(s =>
+        <VoiceLifetime key={s.name} id={s.name + ':' + s.created} />
+      )}
       {loaded && !connected && (
         <div className="banner" role="status">
           Sin conexión con el panel. Reintentando…

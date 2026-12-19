@@ -1,3 +1,4 @@
+import { VoiceButton } from './VoiceButton.tsx';
 import { useRef } from 'react';
 import { isShell, stateChip, visualState } from '../../lib/sessions.ts';
 import { NARROW_BELOW_PX, hasWork, headerView, placeText, placeTitle, shortEffort } from '../../lib/statusline.ts';
@@ -95,6 +96,7 @@ export function PaneHeader({
         )}
         {!narrow && <ViewSwitch view={view} onView={onView} chat={session.chat} full={false} />}
         {!narrow && view === 'chat' && <SearchButton active={searching} onClick={onSearch} full={false} />}
+        {(session.agent === 'claude' || session.agent === 'codex') && <VoiceButton key={session.created} name={session.name} created={session.created} />}
         <MoreMenu session={session} />
       </div>
       {/* En un pane estrecho el conmutador ocupa su propia fila, a todo el ancho, con objetivos táctiles de 44 px. */}

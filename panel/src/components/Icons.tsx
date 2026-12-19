@@ -326,3 +326,9 @@ export const IconHome = (p: Props) => (
     <path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" />
   </Svg>
 );
+
+export const IconSpeaker = (p: Props) => (
+  <Svg {...p}>
+    <path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14" strokeLinejoin="round" strokeLinecap="round" />
+  </Svg>
+);
