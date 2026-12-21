@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startServer } from './main.ts';
 import type { RunningServer } from './main.ts';
-import { CHAT_NO_TRANSCRIPT, CHAT_ONLY_CLAUDE } from './sessions.ts';
+import { CHAT_NO_TRANSCRIPT, CHAT_NO_CODEX_TRANSCRIPT } from './sessions.ts';
 import { killServer, pasteMessage, pressKey, tmuxConfig, typeText } from './tmux.ts';
 import type { TmuxConfig } from './tmux.ts';
 import { conversacionMuestra, persona } from './follow-fixtures.ts';
@@ -83,6 +83,7 @@ describe('vista chat: GET /conversation y POST /input', () => {
       tmux: cfg,
       stateDir: estado,
       claudeConfigDir: join(tmp, 'claude'),
+      codexHome: join(tmp, 'codex'),
       pollMs: 200,
       stateFallbackMs: 200,
       answerTiming: { pollMs: 20, stepTimeoutMs: 300, doneTimeoutMs: 300 },
@@ -129,7 +130,38 @@ describe('vista chat: GET /conversation y POST /input', () => {
       const lista = await sesiones();
       expect(lista.find((s) => s.name === claude)?.chat).toEqual({ available: true, reason: null });
       expect(lista.find((s) => s.name === sinEstado)?.chat).toEqual({ available: false, reason: CHAT_NO_TRANSCRIPT });
-      expect(lista.find((s) => s.name === codex)?.chat).toEqual({ available: false, reason: CHAT_ONLY_CLAUDE });
+      expect(lista.find((s) => s.name === codex)?.chat).toEqual({ available: false, reason: CHAT_NO_CODEX_TRANSCRIPT });
+    });
+  });
+
+  describe('conversaciones Codex asociadas por hook', () => {
+    it('mantiene separadas dos conversaciones del mismo proyecto y deriva preguntas a Terminal', async () => {
+      const names = [await crear('codex'), await crear('codex')];
+      const root = join(tmp, 'codex', 'sessions');
+      const hooks = join(tmp, 'jdev-ai', 'codex-voice');
+      mkdirSync(root, { recursive: true });
+      mkdirSync(hooks, { recursive: true });
+      for (let i = 0; i < names.length; i++) {
+        const id = `${i + 1}1111111-1111-4111-8111-111111111111`;
+        const path = join(root, `rollout-${id}.jsonl`);
+        writeFileSync(path, [
+          { type: 'session_meta', payload: { id, source: 'cli', thread_source: 'user' } },
+          { type: 'event_msg', payload: { type: 'user_message', message: `conversación ${i}` } },
+        ].map(x => JSON.stringify(x)).join('\n') + '\n');
+        writeFileSync(join(hooks, names[i] + '.json'), JSON.stringify({ id, path, start: true, at: Date.now() + 1000 }));
+      }
+      await vi.waitFor(async () => expect((await sesiones()).filter(s => names.includes(s.name)).every(s => s.chat.available)).toBe(true));
+      for (let i = 0; i < names.length; i++) {
+        const r = await conversar(names[i]!);
+        expect(r.status).toBe(200);
+        expect(r.body.events).toEqual([{ type: 'user', text: `conversación ${i}`, at: null }]);
+        const prompt = await api('GET', `/api/sessions/${names[i]}/prompt`);
+        expect(await prompt.json()).toMatchObject({ prompt: { kind: 'other' } });
+        const answer = await api('POST', `/api/sessions/${names[i]}/answer`, { kind: 'permission', option: 1, label: 'Yes' });
+        expect(answer.status).toBe(409);
+        // El proceso de esta prueba es cat: una referencia válida no basta para escribirle.
+        expect((await enviar(names[i]!, { text: 'no debe llegar' })).status).toBe(409);
+      }
     });
   });
 
@@ -163,7 +195,7 @@ describe('vista chat: GET /conversation y POST /input', () => {
       expect((await conversar('jdev-foo-9999')).body.error).toBe('La sesión no existe.');
       const sinTranscripcion = await conversar(sinEstado);
       expect(sinTranscripcion).toMatchObject({ status: 404, body: { error: CHAT_NO_TRANSCRIPT } });
-      expect(await conversar(codex)).toMatchObject({ status: 404, body: { error: CHAT_ONLY_CLAUDE } });
+      expect(await conversar(codex)).toMatchObject({ status: 404, body: { error: CHAT_NO_CODEX_TRANSCRIPT } });
     });
   });
 
@@ -221,7 +253,7 @@ describe('vista chat: GET /conversation y POST /input', () => {
 
     it('404 si la sesión no existe y 409 si no es de Claude', async () => {
       expect(await enviar('jdev-foo-9999', { text: 'hola' })).toMatchObject({ status: 404, body: { error: 'La sesión no existe.' } });
-      expect(await enviar(codex, { text: 'hola' })).toMatchObject({ status: 409, body: { error: CHAT_ONLY_CLAUDE } });
+      expect(await enviar(codex, { text: 'hola' })).toMatchObject({ status: 409, body: { error: CHAT_NO_CODEX_TRANSCRIPT } });
     });
 
     it('entrega un mensaje de varias líneas como un único pegado entre corchetes y pulsa Enter', async () => {
@@ -292,7 +324,7 @@ describe('vista chat: GET /conversation y POST /input', () => {
       expect((await prompt('otra-cosa')).status).toBe(400);
       expect((await prompt('jdev-foo-9999')).body.error).toBe('La sesión no existe.');
       expect(await prompt(sinEstado)).toMatchObject({ status: 404, body: { error: CHAT_NO_TRANSCRIPT } });
-      expect(await prompt(codex)).toMatchObject({ status: 404, body: { error: CHAT_ONLY_CLAUDE } });
+      expect(await prompt(codex)).toMatchObject({ status: 404, body: { error: CHAT_NO_CODEX_TRANSCRIPT } });
     });
 
     it('GET /prompt sin nada abierto responde {prompt: null}, sin caché', async () => {
@@ -315,7 +347,7 @@ describe('vista chat: GET /conversation y POST /input', () => {
     it('POST /answer: 404 si la sesión no existe y 409 si no es de Claude', async () => {
       const ok = { kind: 'permission', option: 1, label: 'Yes' };
       expect(await contestar('jdev-foo-9999', ok)).toMatchObject({ status: 404, body: { error: 'La sesión no existe.' } });
-      expect(await contestar(codex, ok)).toMatchObject({ status: 409, body: { error: CHAT_ONLY_CLAUDE } });
+      expect(await contestar(codex, ok)).toMatchObject({ status: 409, body: { error: CHAT_NO_CODEX_TRANSCRIPT } });
     });
 
     it('POST /answer de una pregunta: 409 not-pending si no hay ninguna; con una pendiente pero sin menú en la terminal, 409 tui-mismatch sin pulsar nada', async () => {

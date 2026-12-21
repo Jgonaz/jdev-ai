@@ -201,6 +201,7 @@ function stubFetch(eventosLista: AgentEvent[], alEnviar: (cuerpo: { text: string
         const r: ConversationResponse = { sessionId: 's1', from: 10, size: 10, reset: false, more: false, events: url.endsWith('from=0') ? eventosLista : [] };
         return new Response(JSON.stringify(r), { status: 200 });
       }
+      if (url.endsWith('/prompt')) return new Response(JSON.stringify({ prompt: null }), { status: 200 });
       return alEnviar(JSON.parse(String(init?.body)) as { text: string });
     }),
   );
@@ -220,6 +221,64 @@ const escribeYEnvia = async (texto: string) => {
   });
   return area;
 };
+
+describe('ChatBody: Codex', () => {
+  it('identifica al agente, conserva el formato y envía un único mensaje multilínea', async () => {
+    const enviados: string[] = [];
+    stubFetch(eventos, ({ text }) => { enviados.push(text); return json({ sent: true }); });
+    await monta({ session: sesion({ agent: 'codex', tracked: false }) });
+    expect(contenedor.querySelector('.chat__meta--agent')?.textContent).toContain('Codex');
+    expect(contenedor.querySelector('.chat__agent strong')?.textContent).toBe('send-keys');
+    expect(contenedor.querySelector('.chat__agent script')).toBeNull();
+    expect(contenedor.querySelector<HTMLDetailsElement>('.chat__tools')?.open).toBe(false);
+    expect(contenedor.querySelector('textarea')?.placeholder).toBe('Escribe a Codex…');
+    expect(contenedor.querySelector('.chat__wait')).toBeNull();
+    const area = await escribeYEnvia('primera línea\nsegunda línea');
+    expect(enviados).toEqual(['primera línea\nsegunda línea']);
+    expect(area.value).toBe('');
+  });
+
+  it('deriva /btw a Terminal sin enviar ni crear una respuesta de Claude', async () => {
+    const enviar = vi.fn(() => json({ sent: true }));
+    const terminal = vi.fn();
+    stubFetch(eventos, enviar);
+    await monta({ session: sesion({ agent: 'codex' }), onTerminal: terminal });
+    const area = await escribeYEnvia('/btw una pregunta');
+    expect(enviar).not.toHaveBeenCalled();
+    expect(area.value).toBe('/btw una pregunta');
+    expect(contenedor.querySelector('.chat__btw')).toBeNull();
+    expect(contenedor.querySelector('.chat__senderr')?.textContent).toContain('Los comandos de Codex');
+    await act(async () => { contenedor.querySelector<HTMLButtonElement>('.chat__senderr button')!.click(); });
+    expect(terminal).toHaveBeenCalledOnce();
+  });
+
+  it('conserva el borrador y no afirma que no se envió cuando la entrega es incierta', async () => {
+    const enviar = vi.fn(() => json({ error: 'Comprueba si llegó a Codex.', code: 'delivery-uncertain' }, 409));
+    stubFetch(eventos, enviar);
+    await monta({ session: sesion({ agent: 'codex' }) });
+    const area = await escribeYEnvia('mensaje que debe comprobarse');
+    expect(enviar).toHaveBeenCalledOnce();
+    expect(area.value).toBe('mensaje que debe comprobarse');
+    const aviso = contenedor.querySelector('.chat__senderr')!;
+    expect(aviso.textContent).toContain('No se pudo confirmar la entrega');
+    expect(aviso.textContent).not.toContain('No se envió el mensaje');
+    expect(aviso.querySelector('button')?.textContent).toContain('Ir a la terminal');
+  });
+
+  it('sondea los menús aunque Codex no tenga hooks de espera y ofrece Terminal sin tarjetas Claude', async () => {
+    stubFetch(eventos, () => json({ sent: true }));
+    const normal = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => url.endsWith('/prompt')
+      ? json({ prompt: { kind: 'other', hint: 'Resuelve el menú de Codex en Terminal.' } })
+      : normal(url, init)));
+    const terminal = vi.fn();
+    await monta({ session: sesion({ agent: 'codex', tracked: false, state: 'idle' }), onTerminal: terminal });
+    expect(contenedor.querySelector('.chat__wait')?.textContent).toContain('Resuelve el menú de Codex en Terminal.');
+    expect(contenedor.querySelector('.chat__prompt')).toBeNull();
+    await act(async () => { contenedor.querySelector<HTMLButtonElement>('.chat__wait button')!.click(); });
+    expect(terminal).toHaveBeenCalledOnce();
+  });
+});
 
 describe('ChatBody: sesión sin transcript todavía', () => {
   it('con la respuesta vacía válida del servidor enseña el estado vacío, no el error rojo, y empieza a mostrar mensajes en cuanto aparecen', async () => {

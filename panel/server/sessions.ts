@@ -3,7 +3,8 @@ import type { ArchiveStore } from './archive.ts';
 import { CONVERSATION_MAX_BYTES, isConversationId, isConversationKey, legacyTmuxConversationKey, parseConversation, resolveDone, tmuxConversationKey, writeConversation } from './conversations.ts';
 import type { ConversationEntry, Done } from './conversations.ts';
 import { DirStore } from './dirstore.ts';
-import { claudeConfigDir } from './paths.ts';
+import { claudeConfigDir, codexHome as defaultCodexHome } from './paths.ts';
+import { resolveCodexLink } from './voice-turns.ts';
 import { PROMPT_HOOK_MAX_BYTES, parsePromptHook } from './prompt-hook.ts';
 import type { PromptHook } from './prompt-hook.ts';
 import { StateStore, deriveState, stateByTmuxSession } from './states.ts';
@@ -76,12 +77,13 @@ export function lastChange(created: number, file: { updatedAt: number } | undefi
   return file && file.updatedAt > 0 ? file.updatedAt : created;
 }
 
-export const CHAT_ONLY_CLAUDE = 'La vista chat solo está disponible en sesiones de Claude, de momento.';
+export const CHAT_UNSUPPORTED_AGENT = 'La vista chat está disponible en sesiones de Claude y Codex.';
 export const CHAT_NO_TRANSCRIPT = 'Aún no hay transcripción: la vista chat estará disponible cuando Claude empiece a trabajar.';
+export const CHAT_NO_CODEX_TRANSCRIPT = 'Aún no se ha podido asociar una transcripción de Codex a esta terminal.';
 
 /** Disponibilidad de la vista chat: solo Claude, y con la transcripción que anuncia su archivo de estado. */
 export function chatInfo(agent: string, file: { transcriptPath: string } | undefined): ChatInfo {
-  if (agent !== 'claude') return { available: false, reason: CHAT_ONLY_CLAUDE };
+  if (agent !== 'claude') return { available: false, reason: agent === 'codex' ? CHAT_NO_CODEX_TRANSCRIPT : CHAT_UNSUPPORTED_AGENT };
   if (!file || file.transcriptPath === '') return { available: false, reason: CHAT_NO_TRANSCRIPT };
   return { available: true, reason: null };
 }
@@ -109,6 +111,8 @@ export type SessionServiceOptions = {
   archive?: ArchiveStore;
   /** Directorio de proyectos de Claude (con los transcripts); por defecto, el de CLAUDE_CONFIG_DIR o ~/.claude. */
   claudeProjectsDir?: string;
+  /** Directorio de Codex (con sessions/ dentro); por defecto, CODEX_HOME o ~/.codex. */
+  codexHome?: string;
   listProjects: () => Promise<Project[]>;
   /** Se invoca (con debounce) cuando cambia algo de la lista combinada. */
   onChange: (sesiones: SessionInfo[]) => void;
@@ -474,6 +478,19 @@ export class SessionService {
       // El turno acabó, pero la persona sigue esperando a lo que dejó en segundo plano (tests, un merge, un
       // subagente): cuenta como trabajando hasta que un Stop posterior diga que ya no queda nada.
       const estado = deriveState(file, s.alive);
+      let chat = chatInfo(s.agent, file);
+      if (s.agent === 'codex') {
+        try {
+          const link = await resolveCodexLink(this, {
+            state: dirname(this.opts.stateDir),
+            activity: '',
+            codex: join(this.opts.codexHome ?? defaultCodexHome(), 'sessions'),
+          }, s.name, s.created, s.alive);
+          chat = link ? { available: true, reason: null } : { available: false, reason: CHAT_NO_CODEX_TRANSCRIPT };
+        } catch {
+          chat = { available: false, reason: CHAT_NO_CODEX_TRANSCRIPT };
+        }
+      }
       lista.push({
         name: s.name,
         project: s.project,
@@ -493,7 +510,7 @@ export class SessionService {
         activity: actividad,
         archived: this.opts.archive?.hasSession(s.name, s.created) ?? false,
         run: s.agent === SHELL_AGENT && s.run !== '' ? s.run : null,
-        chat: chatInfo(s.agent, file),
+        chat,
       });
     }
     lista.sort((a, b) => a.created - b.created || a.name.localeCompare(b.name));

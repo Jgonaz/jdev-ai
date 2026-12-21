@@ -88,9 +88,9 @@ export type ShellFollow = Common & {
 
 export type FollowResponse = AgentFollow | ShellFollow;
 
-/** Lo que el servidor sirve en GET /api/sessions/:name/conversation: la conversación principal de una sesión de Claude. */
+/** Lo que el servidor sirve en GET /api/sessions/:name/conversation: la conversación principal de una sesión compatible. */
 export type ConversationResponse = {
-  /** Id de la sesión de Claude a la que pertenece la transcripción: si cambia, el cliente empieza de cero. */
+  /** Identidad de la conversación a la que pertenece la transcripción: si cambia, el cliente empieza de cero. */
   sessionId: string;
   /** Byte desde el que pedir lo siguiente. */
   from: number;

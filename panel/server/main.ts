@@ -61,6 +61,7 @@ import {
   TmuxError,
   attachCommand,
   capturePane,
+  codexPanePid,
   classifyCopyModeInput,
   isPanelSessionName,
   checkScrollRequest,
@@ -82,6 +83,10 @@ import { pendingQuestionOf } from './prompt-hook.ts';
 import type { AnswerTiming } from './chat-answer.ts';
 import { sendChatMessage } from './chat-send.ts';
 import type { ChatSendTiming } from './chat-send.ts';
+import { resolveCodexLink } from './voice-turns.ts';
+import { readCodexConversation } from './codex-conversation.ts';
+import type { CodexLink } from './codex-conversation.ts';
+import { inspectCodexInput, sendCodexMessage } from './codex-send.ts';
 import { FOLLOW_ID } from '../shared/follow.ts';
 import { DEFAULT_WINDOWS_MEDIA, SoundError, listWindowsSounds, openWindowsSound } from './winsounds.ts';
 
@@ -295,6 +300,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const posibleCopyMode = new Set<string>();
 
   const archivo = new ArchiveStore(opts.configDir);
+  const codexSources = {
+    state: dirname(opts.stateDir ?? sessionStateDir()),
+    activity: opts.activityDir ?? join(dirname(opts.stateDir ?? sessionStateDir()), 'activity'),
+    codex: join(opts.codexHome ?? codexHome(), 'sessions'),
+  };
 
   const sesiones = new SessionService({
     tmux,
@@ -307,6 +317,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     activityDir: opts.activityDir,
     promptsDir: opts.promptsDir,
     claudeProjectsDir: join(opts.claudeConfigDir ?? claudeConfigDir(), 'projects'),
+    codexHome: opts.codexHome ?? codexHome(),
     listProjects: async () => listProjects(opts.harnessRoot, readSettings(opts.configDir).projects),
     onChange: (lista) => broadcast({ type: 'sessions', sessions: lista }),
     onAccount: (account) => broadcast({ type: 'account', account }),
@@ -646,6 +657,35 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         sendJson(res, 400, { error: 'El parámetro «from» debe ser un número de bytes.' });
         return;
       }
+      const sesion = sesiones.list().find((s) => s.name === nombre);
+      if (sesion?.agent === 'codex') {
+        if (!sesion.chat.available) {
+          sendJson(res, 404, { error: sesion.chat.reason ?? 'No se pudo asociar la conversación de Codex.' });
+          return;
+        }
+        try {
+          const link = await resolveCodexLink(sesiones, {
+            state: dirname(opts.stateDir ?? sessionStateDir()),
+            activity: opts.activityDir ?? join(dirname(opts.stateDir ?? sessionStateDir()), 'activity'),
+            codex: join(opts.codexHome ?? codexHome(), 'sessions'),
+          }, nombre, sesion.created, sesion.alive);
+          if (!link) {
+            sendJson(res, 404, { error: 'Todavía no hay una conversación Codex asociada a esta terminal.' });
+            return;
+          }
+          const cuerpo = await readCodexConversation(link, from);
+          res.setHeader('Cache-Control', 'no-store');
+          sendJson(res, 200, cuerpo);
+        } catch (e) {
+          if (e instanceof FollowError) {
+            sendJson(res, e.status, { error: e.message });
+            return;
+          }
+          console.error('Error leyendo la conversación de Codex:', e);
+          sendJson(res, 500, { error: 'No se pudo leer la conversación de Codex.' });
+        }
+        return;
+      }
       const origen = sesiones.conversationContext(nombre);
       if (!origen) {
         sendJson(res, 404, { error: 'La sesión no existe.' });
@@ -699,8 +739,51 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         sendJson(res, 404, { error: 'La sesión no existe.' });
         return;
       }
+      if (sesion.agent === 'codex') {
+        if (!sesion.chat.available) {
+          sendJson(res, 409, { error: sesion.chat.reason, code: 'tui-busy' });
+          return;
+        }
+        let link: CodexLink | null = null;
+        let pid: number | null = null;
+        let from = 0;
+        let identity = '';
+        const validate = async () => {
+          try {
+            if (!pid || await codexPanePid(tmux, nombre, sesion.created) !== pid) return false;
+            const current = await resolveCodexLink(sesiones, codexSources, nombre, sesion.created, true);
+            return current?.id === link?.id && current?.path === link?.path;
+          } catch { return false; }
+        };
+        try {
+          const r = await sendCodexMessage(tmux, nombre, mensaje.text, {
+            prepare: async () => {
+              pid = await codexPanePid(tmux, nombre, sesion.created);
+              link = await resolveCodexLink(sesiones, codexSources, nombre, sesion.created, true);
+              if (!pid || !link) return false;
+              const initial = await readCodexConversation(link, 0);
+              from = initial.size;
+              identity = initial.sessionId;
+              return true;
+            },
+            validate,
+            confirm: async () => {
+              if (!link) return false;
+              const next = await readCodexConversation(link, from);
+              if (next.reset || (identity !== next.sessionId && from !== 0)) return false;
+              from = next.from;
+              identity = next.sessionId;
+              return next.events.some(e => e.type === 'user' && e.text === mensaje.text.trim());
+            },
+          });
+          sendJson(res, r.status, r.body);
+        } catch {
+          sendJson(res, 409, { error: 'No se pudo confirmar la terminal Codex. Continúa en Terminal.', code: 'tui-busy' });
+        }
+        return;
+      }
       if (sesion.agent !== 'claude') {
-        sendJson(res, 409, { error: sesion.chat.reason ?? 'Solo se puede escribir desde el chat a sesiones de Claude.' });
+        sendJson(res, 409, { error: sesion.chat.reason ?? 'Este agente no admite mensajes desde Chat.' });
         return;
       }
       try {
@@ -727,6 +810,22 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       if (!isPanelSessionName(nombre)) {
         sendJson(res, 400, { error: 'nombre de sesión no válido: solo se admiten sesiones del panel (jdev-*)' });
+        return;
+      }
+      const session = sesiones.list().find(s => s.name === nombre);
+      if (session?.agent === 'codex') {
+        if (!session.chat.available) {
+          sendJson(res, 404, { error: session.chat.reason });
+          return;
+        }
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+          const screen = await capturePane(tmux, nombre, true);
+          const input = screen === null ? null : inspectCodexInput(screen);
+          sendJson(res, 200, { prompt: input?.kind === 'empty' ? null : {
+            kind: 'other', hint: 'Codex tiene un borrador, un menú o una entrada no reconocida. Continúa en Terminal.',
+          } });
+        } catch { sendJson(res, 500, { error: 'No se pudo leer la terminal Codex.' }); }
         return;
       }
       const origen = sesiones.conversationContext(nombre);

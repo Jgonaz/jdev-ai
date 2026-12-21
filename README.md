@@ -467,11 +467,11 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   la shell en la ruta que Claude anunció bajo `/tmp/claude-<uid>/`. Depende de
   formatos internos de Claude Code (2.1.316), que pueden cambiar; lo que no
   entiende lo ignora y, si falta un archivo, la pestaña lo explica.
-- **Vista chat.** La cabecera de cada terminal de Claude tiene un conmutador
+- **Vista chat.** La cabecera de las terminales de Claude y Codex tiene un conmutador
   «Terminal / Chat», que se recuerda por pestaña. La vista chat se construye con
   el transcript de la sesión. Muestra:
   - tus mensajes, como texto plano;
-  - las respuestas de Claude, en Markdown saneado;
+  - las respuestas del agente, en Markdown saneado;
   - las herramientas que se ejecutan seguidas, agrupadas en un desplegable
     cerrado con su resultado y sus errores en rojo;
   - los comandos de Claude Code (`/goal close`, `/compact`, `/clear`…) como un
@@ -515,7 +515,7 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   Claude trabaja, encima de la caja se ve «Trabajando…» con el tiempo del turno
   y los tokens generados, que se actualizan al ritmo de la transcripción.
 
-  Los comandos se escriben en la misma caja. `/btw pregunta` abre en la terminal
+  En Claude, los comandos se escriben en la misma caja. `/btw pregunta` abre en la terminal
   una ventana con la respuesta y Claude no la guarda en la transcripción: el
   panel lee el texto de esa ventana (si no cabe, la desplaza con la flecha
   abajo y une las pantallas; si no llega a confirmar que ha llegado al final,
@@ -530,8 +530,21 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   comando que abre un menú se envía y el chat avisa de que espera en la
   terminal.
 
-  La terminal sigue conectada mientras ves el chat. En las sesiones de Codex y
-  en las terminales sin agente el conmutador está desactivado y explica por qué.
+  En Codex puedes leer y buscar mensajes y herramientas, y enviar mensajes de
+  varias líneas. Los permisos, preguntas interactivas y comandos con barra se
+  resuelven desde Terminal, incluido `/btw`. Si el panel no reconoce una entrada
+  disponible, conserva el mensaje y ofrece «Ir a la terminal»; si no puede
+  confirmar la entrega, comprueba allí si llegó antes de volver a enviarlo.
+
+  Chat se habilita cuando el panel puede identificar la conversación de esa
+  terminal. Si todavía no puede, el conmutador explica el motivo; no se elige
+  otra conversación por ser del mismo proyecto o la más reciente. Si ya hay
+  una referencia válida pero el archivo aún no existe, el Chat espera a que el
+  agente lo cree. Las sesiones antiguas que no puedan asociarse deben reabrirse
+  mediante el lanzador actualizado.
+
+  La terminal sigue conectada mientras ves el chat. En los demás agentes y en
+  las terminales sin agente el conmutador está desactivado y explica por qué.
 - **Mapa de actividad.** El panel derecho de Terminales muestra la sesión activa
   (o la que lanzó la pestaña de seguimiento activa). Arriba están su nombre y
   agente, el mapa y la línea de lo que se ejecuta ahora. Debajo hay unos

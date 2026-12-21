@@ -10,7 +10,7 @@ import type { SharedImages } from './sharedImages.ts';
 
 /** Lo último que se sabe de la conversación de una sesión. Vive fuera del componente: al volver a la vista chat no se relee todo. */
 export type ConversationEntry = {
-  /** Id de la sesión de Claude a la que pertenece lo leído; null hasta la primera respuesta. */
+  /** Identidad de la conversación a la que pertenece lo leído; null hasta la primera respuesta. */
   sessionId: string | null;
   chat: ChatModel;
   /** Eventos ligeros (sin textos ni salidas) para el mapa de actividad; los últimos `MAP_MAX_EVENTS`. */
@@ -51,7 +51,7 @@ export const EMPTY_CONVERSATION: ConversationEntry = {
 };
 
 /**
- * Aplica una respuesta del servidor a lo que había. Si cambia la sesión de Claude (se retomó o se
+ * Aplica una respuesta del servidor a lo que había. Si cambia la conversación (se retomó o se
  * empezó otra en la misma terminal) o la transcripción encoge, se descarta todo y se vuelve a leer
  * desde el principio: lo pedido desde un byte de otro archivo no sirve.
  */
@@ -127,7 +127,7 @@ function arrancaSondeo(nombre: string, lectores: Set<ConversationReader>): Sonde
       if (parado) return;
       const nueva = applyConversation(previa, r, Date.now());
       guarda(nombre, nueva);
-      // Hasta estar al día se sigue pidiendo sin esperar (también tras cambiar de sesión de Claude).
+      // Hasta estar al día se sigue pidiendo sin esperar (también tras cambiar de conversación).
       espera = conversationDelay(!nueva.synced, trabajando());
     } catch (e) {
       if (parado) return;

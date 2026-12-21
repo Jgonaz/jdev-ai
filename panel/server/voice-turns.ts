@@ -1,11 +1,12 @@
 import type { FileHandle } from 'node:fs/promises';
 import { open, readFile, readdir, readlink, realpath } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { basename, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { marked } from 'marked';
 import type { Token } from 'marked';
 import type { SessionService } from './sessions.ts';
 import { codexPanePid, isPanelSessionName } from './tmux.ts';
+import { openRegularFile } from './safefile.ts';
 
 function prose(token: Token): string {
   switch (token.type) {
@@ -58,7 +59,7 @@ export function turnsFromLines(input: string, id: string, codex: boolean, start 
   return turns;
 }
 
-type Sources = { state: string; activity: string; codex: string };
+export type VoiceSources = { state: string; activity: string; codex: string };
 const uuid = /^[\da-f-]{36}$/i;
 
 const rollout = /^rollout-(?:.*-)?([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})(?:_[\da-f-]{36})?\.jsonl$/i;
@@ -95,7 +96,8 @@ export async function activeCodexRollout(pid: number, root: string) {
     const id = rollout.exec(basename(path))![1]!;
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
-      if (!(await file.stat()).isFile() || !await mainThread(file, id)) continue;
+      const stat = await file.stat();
+      if (!stat.isFile() || (process.getuid && stat.uid !== process.getuid()) || !await mainThread(file, id)) continue;
       if (found) throw new Error('Varias conversaciones principales abiertas en la misma terminal.');
       found = { id, path };
     } finally { await file.close(); }
@@ -103,7 +105,8 @@ export async function activeCodexRollout(pid: number, root: string) {
   return found;
 }
 
-async function codexLink(sessions: SessionService, dirs: Sources, name: string, created: number, alive: boolean) {
+/** Conversación principal de Codex asociada de forma segura a una sesión de tmux. */
+export async function resolveCodexLink(sessions: SessionService, dirs: VoiceSources, name: string, created: number, alive: boolean) {
   const root = await realpath(dirs.codex);
   if (alive && process.platform === 'linux') {
     const pid = await codexPanePid(sessions.tmux, name, created).catch(() => null);
@@ -120,12 +123,28 @@ async function codexLink(sessions: SessionService, dirs: Sources, name: string, 
   if (typeof id !== 'string' || !uuid.test(id) || !(link.at >= created)) throw new Error();
   if (!link.path && link.start) return null;
   if (typeof link.path !== 'string') throw new Error();
-  const path = await realpath(link.path).catch(e => {
-    if (e.code === 'ENOENT' && link.start) return null;
-    throw e;
+  const candidata = link.path;
+  if (typeof candidata !== 'string' || !candidata.startsWith(root + sep) || rollout.exec(basename(candidata))?.[1] !== id) throw new Error();
+  let pending = false;
+  const path = await realpath(candidata).catch(async (e) => {
+    if (e.code !== 'ENOENT' || !link.start) throw e;
+    // SessionStart puede preceder brevemente a la creación del rollout. Se valida
+    // su directorio real para no aceptar una ruta pendiente bajo un enlace externo.
+    const parent = await realpath(dirname(candidata));
+    if (parent !== root && !parent.startsWith(root + sep)) throw new Error();
+    pending = true;
+    return candidata;
   });
-  if (!path) return null;
   if (!path.startsWith(root + sep) || rollout.exec(basename(path))?.[1] !== id) throw new Error();
+  if (!pending) {
+    const file = await openRegularFile(path);
+    if (!file) throw new Error('La transcripción Codex no es un archivo regular.');
+    try {
+      if ((process.getuid && file.stat.uid !== process.getuid()) || (file.stat.size > 0 && !await mainThread(file.fh, id))) {
+        throw new Error('La transcripción Codex no pertenece a esta conversación principal.');
+      }
+    } finally { await file.fh.close(); }
+  }
   return { id, path };
 }
 
@@ -133,7 +152,7 @@ async function codexLink(sessions: SessionService, dirs: Sources, name: string, 
 // retenemos la prosa ni volvemos a analizar el JSONL si no ha cambiado.
 const indices = new Map<string, { stamp: string; turns: Turn[] }>();
 
-export async function voiceTurns(sessions: SessionService, dirs: Sources, name: string, created: number, idsOnly = false): Promise<Turn[]> {
+export async function voiceTurns(sessions: SessionService, dirs: VoiceSources, name: string, created: number, idsOnly = false): Promise<Turn[]> {
   if (!isPanelSessionName(name)) throw new Error();
   const session = sessions.list().find(s => s.name === name && s.created === created);
   if (!session || !['claude', 'codex'].includes(session.agent)) throw new Error();
@@ -141,7 +160,7 @@ export async function voiceTurns(sessions: SessionService, dirs: Sources, name: 
   let id: string;
   let path: string;
   if (codex) {
-    const link = await codexLink(sessions, dirs, name, created, session.alive);
+    const link = await resolveCodexLink(sessions, dirs, name, created, session.alive);
     if (!link) return [];
     ({ id, path } = link);
   } else {
@@ -151,7 +170,7 @@ export async function voiceTurns(sessions: SessionService, dirs: Sources, name: 
     path = join(dirs.activity, id + '.jsonl');
   }
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(e => {
-    if (!codex && e.code === 'ENOENT') return null;
+    if (e.code === 'ENOENT') return null;
     throw e;
   });
   if (!file) return [];

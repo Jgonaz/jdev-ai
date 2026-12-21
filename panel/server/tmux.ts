@@ -840,10 +840,10 @@ export async function pasteMessage(cfg: TmuxConfig, name: string, texto: string)
  * Lo que se ve ahora en la terminal de la sesión (capture-pane -p -J: líneas largas unidas y
  * sin escapes). null si la sesión no existe.
  */
-export async function capturePane(cfg: TmuxConfig, name: string): Promise<string | null> {
+export async function capturePane(cfg: TmuxConfig, name: string, ansi = false): Promise<string | null> {
   if (!isPanelSessionName(name)) return null;
   try {
-    return (await runTmux(cfg, ['capture-pane', '-p', '-J', '-t', `=${name}:`])).stdout;
+    return (await runTmux(cfg, ['capture-pane', '-p', ...(ansi ? ['-e'] : []), '-J', '-t', `=${name}:`])).stdout;
   } catch (e) {
     if (noSession(e)) return null;
     throw e;

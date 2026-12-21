@@ -457,7 +457,7 @@ export const newMessagesLabel = (n: number): string => `${n} ${n === 1 ? 'mensaj
  * Claude (lo que la persona escribe ya lo sabe) y sus preguntas pendientes, de forma agregada, nunca el texto. Cadena
  * vacía si no hay nada que decir.
  */
-export function newRepliesAnnouncement(items: readonly ChatItem[], anunciados: number): string {
+export function newRepliesAnnouncement(items: readonly ChatItem[], anunciados: number, agente = 'Claude'): string {
   let n = 0;
   let preguntas = 0;
   for (let i = Math.max(0, anunciados); i < items.length; i++) {
@@ -465,7 +465,7 @@ export function newRepliesAnnouncement(items: readonly ChatItem[], anunciados: n
     if (it.kind === 'agent') n++;
     else if (it.kind === 'question' && !it.result) preguntas++;
   }
-  const respuestas = n === 0 ? '' : n === 1 ? 'Nueva respuesta de Claude' : newMessagesLabel(n);
+  const respuestas = n === 0 ? '' : n === 1 ? `Nueva respuesta de ${agente}` : newMessagesLabel(n);
   return [respuestas, preguntas === 0 ? '' : 'Claude te pregunta'].filter((t) => t !== '').join('. ');
 }
 

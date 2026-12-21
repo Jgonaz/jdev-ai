@@ -1,7 +1,7 @@
 import { Fragment, memo, startTransition, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent, KeyboardEvent, ReactNode } from 'react';
 import { ApiError, api } from '../../api.ts';
-import { checkChatMessage, parseBtw } from '../../../shared/chat.ts';
+import { checkChatMessage, isSlashCommand, parseBtw } from '../../../shared/chat.ts';
 import type { ChatSendResponse } from '../../../shared/chat.ts';
 import {
   actionsLabel,
@@ -171,7 +171,7 @@ function ToolsView({
   );
 }
 
-function ItemViewBase({ item, consulta: consultaItem, hits, curKey }: { item: ChatItem; consulta: string; hits: ReadonlySet<string>; curKey: string | null }) {
+function ItemViewBase({ item, agente, consulta: consultaItem, hits, curKey }: { item: ChatItem; agente: string; consulta: string; hits: ReadonlySet<string>; curKey: string | null }) {
   // `hits` son las coincidencias de este elemento que se resaltan (las calcula ChatBody de una vez para toda la conversación).
   const raiz = useRef<HTMLDivElement>(null);
   const cerca = useCerca(raiz, hits.size > 0);
@@ -218,7 +218,7 @@ function ItemViewBase({ item, consulta: consultaItem, hits, curKey }: { item: Ch
     <div ref={raiz} className={`chat__item chat__agent${claseHit(hit, actual)}`} data-hit={hit ? item.key : undefined}>
       <span className="chat__meta chat__meta--agent">
         <span className="chat__dot" aria-hidden="true" />
-        Claude{hora}
+        {agente}{hora}
       </span>
       <Markdown source={item.text} className="chat__md" highlight={consulta.trim() === '' ? undefined : resaltador} />
     </div>
@@ -299,6 +299,7 @@ const borradores = new Map<string, string>();
 
 type ComposerProps = {
   nombre: string;
+  agente: 'Claude' | 'Codex';
   onSent: (r: ChatSendResponse) => void;
   onTerminal: () => void;
   /** Dónde va la respuesta de un /btw: la sesión de Claude y los elementos que hay ahora en la conversación. */
@@ -308,7 +309,7 @@ type ComposerProps = {
 /** Un fallo de envío; `terminal` ofrece ir a la terminal (hay una ventana de Claude abierta). */
 type SendError = { text: string; terminal: boolean };
 
-function Composer({ nombre, onSent, onTerminal, btwContext }: ComposerProps) {
+function Composer({ nombre, agente, onSent, onTerminal, btwContext }: ComposerProps) {
   const [texto, setTexto] = useState(() => borradores.get(nombre) ?? '');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<SendError | null>(null);
@@ -359,10 +360,14 @@ function Composer({ nombre, onSent, onTerminal, btwContext }: ComposerProps) {
       setError({ text: c.error, terminal: false });
       return;
     }
+    if (agente === 'Codex' && isSlashCommand(c.text)) {
+      setError({ text: 'Los comandos de Codex se ejecutan desde Terminal. El texto sigue en la caja.', terminal: true });
+      return;
+    }
     setEnviando(true);
     setError(null);
     // /btw tarda en responder (Claude lo contesta en una ventana de la terminal): su bloque aparece ya, esperando.
-    const btw = parseBtw(c.text);
+    const btw = agente === 'Claude' ? parseBtw(c.text) : null;
     const bloque = btw ? addBtw(nombre, { question: btw.question, ...btwContext() }) : null;
     try {
       const r = await api.sendInput(nombre, c.text);
@@ -373,7 +378,11 @@ function Composer({ nombre, onSent, onTerminal, btwContext }: ComposerProps) {
     } catch (e) {
       if (bloque !== null) removeBtw(nombre, bloque);
       const motivo = e instanceof ApiError ? e.message : 'No se pudo contactar con el panel.';
-      setError({ text: `No se envió el mensaje. ${motivo.replace(/\.?\s*$/, '.')} El texto sigue en la caja.`, terminal: e instanceof ApiError && e.code === 'tui-busy' });
+      const incierto = agente === 'Codex' && (!(e instanceof ApiError) || e.code === 'delivery-uncertain' || e.status >= 500);
+      setError({
+        text: `${incierto ? 'No se pudo confirmar la entrega. Comprueba la terminal antes de reenviar.' : 'No se envió el mensaje.'} ${motivo.replace(/\.?\s*$/, '.')} El texto sigue en la caja.`,
+        terminal: incierto || (e instanceof ApiError && e.code === 'tui-busy'),
+      });
     } finally {
       setEnviando(false);
       area.current?.focus();
@@ -430,7 +439,7 @@ function Composer({ nombre, onSent, onTerminal, btwContext }: ComposerProps) {
     <div className="chat__foot">
       <div className="chat__composer">
         <label htmlFor={idArea} className="sr-only">
-          Mensaje para Claude
+          Mensaje para {agente}
         </label>
         <div className={`chat__box${error !== null ? ' chat__box--error' : ''}${dragging ? ' chat__box--drop' : ''}`} {...dropProps}>
           <textarea
@@ -438,7 +447,7 @@ function Composer({ nombre, onSent, onTerminal, btwContext }: ComposerProps) {
             ref={area}
             className="chat__input"
             rows={1}
-            placeholder="Escribe a Claude…"
+            placeholder={`Escribe a ${agente}…`}
             value={texto}
             // Mientras envía no se puede editar, pero la caja conserva el foco (con `disabled` lo perdería).
             readOnly={enviando}
@@ -496,23 +505,30 @@ type Props = {
 };
 
 /**
- * Vista chat de una sesión de Claude (diseño «Vista chat»): la conversación de su transcripción,
+ * Vista chat de una sesión de Claude o Codex: la conversación de su transcripción,
  * con búsqueda y una caja para escribirle. Los mensajes de la persona se pintan como texto plano y
  * los del agente como Markdown saneado (ver `Markdown`); nunca HTML crudo.
  */
 export function ChatBody({ session, active, searching, onSearching, searchTick, onTerminal }: Props) {
+  const codex = session.agent === 'codex';
+  const agente = codex ? 'Codex' : 'Claude';
   const estado = visualState(session);
   const conv = useConversation(session.name, active, estado === 'working');
   const items = conv.chat.items;
-  const esperando = estado === 'waiting';
-  const aviso = waitingNotice(session.notice);
-  // Qué hay abierto en la terminal: solo se pregunta mientras la sesión espera y la vista está a la vista.
-  const prompt = usePrompt(session.name, active && esperando);
-  const cuando = waitingView(esperando, prompt, items);
+  const esperando = !codex && estado === 'waiting';
+  // Codex no publica el estado de espera de los hooks de Claude: consultamos su
+  // pantalla mientras Chat está visible, sin activar las tarjetas de Claude.
+  const prompt = usePrompt(session.name, active && (codex ? session.alive : esperando));
+  const aviso = codex
+    ? { text: prompt.prompt?.kind === 'other' ? prompt.prompt.hint : 'Comprueba la terminal de Codex para continuar.', detail: null, translated: false }
+    : waitingNotice(session.notice);
+  const cuando = codex
+    ? { permission: null, question: null, notice: prompt.prompt !== null || prompt.failed }
+    : waitingView(esperando, prompt, items);
   const pasoPermiso = cuando.permission?.toolUseId !== undefined ? toolStep(items, cuando.permission.toolUseId) : null;
   // Respuestas de /btw: no están en la transcripción, van aparte, en el punto donde se preguntó.
   const btwTodos = useBtwBlocks(session.name);
-  const btwPorPunto = useMemo(() => groupBtwByAnchor(btwTodos, conv.sessionId, items.length), [btwTodos, conv.sessionId, items.length]);
+  const btwPorPunto = useMemo(() => groupBtwByAnchor(codex ? [] : btwTodos, conv.sessionId, items.length), [codex, btwTodos, conv.sessionId, items.length]);
   const contextoBtw = useRef({ sessionId: conv.sessionId, anchor: items.length });
   contextoBtw.current = { sessionId: conv.sessionId, anchor: items.length };
   const [esperaTerminal, setEsperaTerminal] = useState<string | null>(null);
@@ -728,7 +744,7 @@ export function ChatBody({ session, active, searching, onSearching, searchTick, 
     let aviso = 0;
     const id = window.setTimeout(() => {
       const { items: ahora, seguir: siguiendo } = alAnunciar.current;
-      const texto = newRepliesAnnouncement(ahora, anunciados.current ?? ahora.length);
+      const texto = newRepliesAnnouncement(ahora, anunciados.current ?? ahora.length, agente);
       anunciados.current = ahora.length;
       if (texto === '' || !siguiendo) return;
       // Se vacía antes: un lector no repite un texto idéntico al anterior.
@@ -739,7 +755,7 @@ export function ChatBody({ session, active, searching, onSearching, searchTick, 
       window.clearTimeout(id);
       window.clearTimeout(aviso);
     };
-  }, [items, conv.synced]);
+  }, [items, conv.synced, agente]);
 
   // Una pregunta que solo conoce la terminal (aún no está en la conversación) también se anuncia, una vez por pregunta.
   const idPreguntaAlFinal = cuando.question?.id ?? null;
@@ -880,7 +896,7 @@ export function ChatBody({ session, active, searching, onSearching, searchTick, 
                   return (
                     <Fragment key={it.key}>
                       {btwPorPunto.get(i)?.map((b) => <BtwView key={b.id} bloque={b} onTerminal={onTerminal} />)}
-                      <ItemView item={it} consulta={conCoincidencias ? activa : ''} hits={(conCoincidencias && porElemento.get(i)) || SIN_COINCIDENCIAS} curKey={i === itemActual ? actual : null} />
+                      <ItemView item={it} agente={agente} consulta={conCoincidencias ? activa : ''} hits={(conCoincidencias && porElemento.get(i)) || SIN_COINCIDENCIAS} curKey={i === itemActual ? actual : null} />
                     </Fragment>
                   );
                 })}
@@ -964,7 +980,7 @@ export function ChatBody({ session, active, searching, onSearching, searchTick, 
           </div>
         )}
 
-        <Composer nombre={session.name} onSent={alEnviar} onTerminal={onTerminal} btwContext={() => contextoBtw.current} />
+        <Composer nombre={session.name} agente={agente} onSent={alEnviar} onTerminal={onTerminal} btwContext={() => contextoBtw.current} />
       </div>
     </PromptContext.Provider>
   );
