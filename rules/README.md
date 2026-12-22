@@ -7,6 +7,7 @@ No añadas una regla compartida hasta que exista una necesidad real.
 - [`history.md`](history.md): política del historial local de iteraciones relevantes.
 - [`memory.md`](memory.md): política de consulta y conservación de memoria auxiliar por proyecto.
 - [`backlog.md`](backlog.md): convención para registrar y gestionar trabajo futuro por proyecto.
+- [`roadmap.md`](roadmap.md): plan de trabajo ordenado por fases de cada proyecto y cómo lo sigue el agente.
 - [`delegation.md`](delegation.md): roles y criterios compartidos para delegar trabajo entre agentes.
 - [`user-guides.md`](user-guides.md): criterios para crear documentación didáctica orientada a desarrolladores y usuarios.
 - [`images.md`](images.md): cuándo proponer imágenes generadas y cómo delegarlas en Codex.
@@ -25,6 +26,7 @@ No añadas una regla compartida hasta que exista una necesidad real.
 - **Documentación técnica o ADR**: arquitectura e implementación.
 - **Guías** (`docs/user-guides/`): cómo entender y usar una funcionalidad.
 - **Backlog** (`docs/backlog/`): trabajo futuro accionable.
+- **Roadmap** (`docs/roadmap/`): trabajo planificado y ordenado por fases.
 - **Memoria** (`.agent/memory/`): conocimiento duradero y difícil de redescubrir.
 - **Historial** (`.agent/history/`): cómo terminó una iteración y cómo continuarla.
 - **Changelog**: hitos publicados por el proyecto.

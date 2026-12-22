@@ -176,6 +176,9 @@ elemento de backlog. El backlog no sustituye esa especificación.
 ## Límites frente a otras fuentes
 
 El backlog recoge solo trabajo futuro accionable; el resto de fuentes se reparte
-según [`README.md`](README.md#dónde-va-cada-cosa). No copies transcripciones de sesiones ni dupliques en el backlog información
+según [`README.md`](README.md#dónde-va-cada-cosa). El trabajo planificado y
+ordenado por fases va al roadmap ([`roadmap.md`](roadmap.md)): un elemento del
+backlog entra en él solo por decisión de la persona, y la tarea del roadmap lo
+enlaza sin copiarlo. No copies transcripciones de sesiones ni dupliques en el backlog información
 que ya tenga una fuente autoritativa. Enlaza esa fuente cuando el pendiente
 dependa de ella.

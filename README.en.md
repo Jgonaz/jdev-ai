@@ -35,7 +35,7 @@ When you work on several projects with several coding agents, the same questions
 - **Project continuity.** Per project, local iteration summaries in `.agent/history/` (git-ignored) let you resume days later, and an optional `.agent/memory/` keeps durable knowledge that is expensive to rediscover (bug causes, workarounds, discarded approaches). Both are auxiliary: `AGENTS.md`, OpenSpec, official docs, code and Git win on any conflict.
 - **Worktrees per feature.** Large changes are isolated in a Git worktree with its own `feat/<name>` branch. After one confirmation to start and one to integrate, the same session creates the worktree, implements, pushes the branch, opens the Pull Request, merges it after the GitHub checks pass, and cleans up (`bin/worktree`). This lets several sessions work on one project without colliding.
 - **Optional OpenSpec, with prior approval.** The agent decides whether a change warrants spec-driven development ([`workflows/feature.md`](workflows/feature.md)). If so, it proposes OpenSpec and waits for explicit approval before installing, initializing or creating any artifact. Small, reversible changes follow the normal flow.
-- **Backlog, user guides and images.** Future work is recorded in the project's `docs/backlog/` only after you confirm, landing in `backlog/` until you move it to `todo/`, with a YAML header and a short plain-language summary; didactic guides go in `docs/user-guides/`; the agent proposes generating missing images (via Codex) but never does so without confirmation.
+- **Backlog, user guides and images.** Future work is recorded in the project's `docs/backlog/` only after you confirm, landing in `backlog/` until you move it to `todo/`, with a YAML header and a short plain-language summary; an ordered work plan can live in `docs/roadmap/`, split into phases with one Markdown file per task (phase, order, owner and dependencies in its YAML header), which the agent writes only after you confirm and follows one task at a time when you say "continúa el roadmap" ([`rules/roadmap.md`](rules/roadmap.md)); didactic guides go in `docs/user-guides/`; the agent proposes generating missing images (via Codex) but never does so without confirmation.
 - **Design first.** For non-trivial interface changes, the agent proposes closing the designs in Claude Design before implementing, and the approved design becomes the reference for implementation and QA.
 - **Autonomous close.** `/goal Close` (or "Continúa hasta dar esta conversación por closed") makes the agent work without asking until everything is done: validated, integrated into the main branch, worktree removed and the conversation marked as done with `bin/session-done`. It still asks before dangerous or destructive actions ([`rules/closed-goal.md`](rules/closed-goal.md)).
 - **Done conversations.** When the agent has nothing left to do, it ends its reply with `✅ Nada pendiente: puedes cerrar esta terminal.` In Claude Code sessions opened with `agent`, a `Stop` hook (`bin/session-done --hook`) then marks the conversation as done in the panel, without closing anything, and it reopens as soon as you type again ([`rules/session-done.md`](rules/session-done.md)).
@@ -75,7 +75,7 @@ OpenSpec, worktrees and the design proposal each need your approval. Commits, pu
 AGENTS.md        Global instructions every agent reads
 CLAUDE.md        Entry point for Claude Code (imports AGENTS.md)
 rules/           Shared policies: delegation, worktrees, history, memory,
-                 backlog, user guides, images, design, session title, session done, close
+                 backlog, roadmap, user guides, images, design, session title, session done, close
 workflows/       Common processes (feature.md: OpenSpec, worktree and design proposals)
 adapters/        Per-provider subagent definitions (claude, codex)
 bin/             agent, check, worktree, panel, panel-desktop, session-status, session-state,
@@ -117,7 +117,7 @@ Requirements: a POSIX shell, Git, and the CLI of the agent you want to use (`cla
 
 The harness is used daily on WSL2 on Windows. `bin/agent` and the panel in the browser rely only on common Linux tools, but have not been tested on macOS or on Linux without WSL.
 
-Opt-in per-project features (`.agent/memory/`, `docs/backlog/`, `docs/user-guides/`) are created only when relevant. The full reference for every feature is in [`README.md`](README.md) and in [`rules/`](rules/).
+Opt-in per-project features (`.agent/memory/`, `docs/backlog/`, `docs/roadmap/`, `docs/user-guides/`) are created only when relevant. The full reference for every feature is in [`README.md`](README.md) and in [`rules/`](rules/).
 
 To validate changes to the harness itself:
 

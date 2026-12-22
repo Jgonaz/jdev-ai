@@ -6,8 +6,8 @@
   `<harness>/rules/`, `<harness>/workflows/` y `<harness>/adapters/` siempre
   apuntan al harness, también cuando trabajes desde `<harness>/projects/<nombre>/`.
 - El resto de rutas (`AGENTS.md` del proyecto, `openspec/`, `docs/backlog/`,
-  `docs/user-guides/`, `.agent/memory/`, `.agent/history/` y el changelog) se
-  refieren a la raíz del **proyecto afectado**.
+  `docs/roadmap/`, `docs/user-guides/`, `.agent/memory/`, `.agent/history/` y
+  el changelog) se refieren a la raíz del **proyecto afectado**.
 - Cuando trabajes en un proyecto, nunca escribas sus artefactos en el harness.
   Solo cuando la tarea modifica el propio harness, el harness es el proyecto
   afectado y usa sus propios `openspec/` y `.agent/history/`. Su validación
@@ -72,6 +72,9 @@ Lee cada regla cuando se dé su caso:
   histórico relevante y nunca en lugar de las fuentes autoritativas.
 - Trabajo futuro fuera del alcance y con evidencia clara: propónlo según
   `<harness>/rules/backlog.md` y regístralo solo tras confirmación explícita.
+- Plan de trabajo ordenado del proyecto (`docs/roadmap/`): créalo, cámbialo y
+  síguelo según `<harness>/rules/roadmap.md`. «Continúa el roadmap» hace una
+  tarea y para; las tareas de la persona no se hacen ni se saltan en silencio.
 - Funcionalidad que necesite explicarse o recordarse sin contexto previo:
   guías según `<harness>/rules/user-guides.md`.
 - Imágenes que el proyecto no tenga: propón generarlas sin esperar a que te lo

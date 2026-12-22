@@ -1022,6 +1022,7 @@ documento en fuente de todo:
 | --- | --- | --- | --- |
 | OpenSpec | Definir cambios funcionales relevantes antes de implementarlos | Requisitos, escenarios, proposals y tasks | Reduce ambigüedad y evita un SDD paralelo |
 | Backlog | Conservar trabajo futuro específico de un proyecto | Findings, TODOs, fixes y features organizados por estado | Evita perder hallazgos que no se pueden abordar ahora |
+| Roadmap | Guardar el plan de trabajo ordenado de un proyecto | Fases y tareas con orden, responsable y dependencias | Permite al agente seguir el plan entre sesiones sin depender del chat |
 | Guías de uso | Explicar una funcionalidad a una persona sin asumir contexto previo | Propósito, conceptos, pasos, ejemplos y limitaciones | Permite entender o recordar cómo se utiliza una parte del proyecto |
 | Memoria | Conservar conocimiento duradero difícil de redescubrir | Causas de bugs, workarounds, limitaciones y enfoques descartados | Evita repetir investigaciones costosas |
 | Historial | Recordar cómo terminó una iteración y por dónde continuar | Resumen, estado, decisiones, referencias y siguiente paso | Permite retomar el trabajo días después sin releer el chat |
@@ -1055,6 +1056,28 @@ creará el documento sin confirmación explícita.
 El backlog pertenece al repositorio del proyecto y no sustituye la memoria, el
 historial ni OpenSpec. La convención completa está en
 [`rules/backlog.md`](rules/backlog.md).
+
+## Roadmap por proyecto
+
+Cada proyecto puede tener un plan de trabajo ordenado en `docs/roadmap/`: un
+`README.md` con el objetivo y las fases, y un archivo Markdown por tarea dentro
+de `todo/`, `in-progress/`, `done/` o `discarded/`. Cada tarea lleva una
+cabecera YAML con su fase, su orden dentro de la fase, quién la hace (`agente`
+o `persona`) y de qué otras tareas depende, además de un resumen, su alcance y
+sus criterios de hecho. Sirve para arrancar un proyecto desde cero, para una
+feature grande o para una continuación larga.
+
+El plan es tuyo: el agente propone las fases y las tareas y solo las escribe
+cuando las confirmas, y lo mismo para insertar, reordenar o descartar. Al decir
+«continúa el roadmap», el agente hace la siguiente tarea por orden y
+dependencias, la cierra, te informa y para. Si la siguiente tarea es tuya (una
+decisión, una compra, una prueba manual), te dice qué necesita y no la salta.
+El roadmap no concede autorizaciones: los commits, OpenSpec, los worktrees y el
+QA se siguen pidiendo como siempre.
+
+Lo que aparece por el camino va al backlog, no al roadmap. La convención
+completa está en [`rules/roadmap.md`](rules/roadmap.md). El panel gráfico
+todavía no lo muestra.
 
 ## Guías de uso por proyecto
 
