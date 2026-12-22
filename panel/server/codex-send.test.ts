@@ -33,6 +33,14 @@ beforeEach(() => {
 });
 
 describe('entrada Codex', () => {
+  it('reconoce el pie posterior a una respuesta, con aviso de cuota y estado partido por anchura', () => {
+    const afterTurn = screen()
+      .replace('  Local  ^x b cycle', '  Worked for 3s\n  ⚠ 5h limit: 40% left · /status')
+      .replace('  modelo medium · Context 100% left · 0 in · 0 out', '  modelo medium · Context 99% left · 5h 40%\n  left · weekly 36% left · 15K in · 20 out');
+    expect(inspectCodexInput(afterTurn)).toEqual({ kind: 'empty', text: '' });
+    expect(inspectCodexInput(afterTurn + '\n  Do you approve?\n  1. Yes').kind).toBe('blocked');
+  });
+
   it('distingue el placeholder del mismo texto escrito por la persona', () => {
     expect(inspectCodexInput(screen()).kind).toBe('empty');
     expect(inspectCodexInput(screen('Ask Codex to do anything')).kind).toBe('draft');

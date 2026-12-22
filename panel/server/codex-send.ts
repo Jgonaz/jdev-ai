@@ -14,12 +14,13 @@ export function inspectCodexInput(screen: string): Input {
   const lines = raw.map(l => l.replace(ansi, '').trimEnd());
   const prompt = lines.findLastIndex(l => l.startsWith('› '));
   if (prompt < 0) return BLOCKED;
-  const before = lines.slice(0, prompt).filter(l => l.trim() !== '').at(-1);
-  if (!before || !/^\s*Local\s+\^x b cycle\s*$/.test(before)) return BLOCKED;
+  // «Local ^x b cycle» solo aparece al inicio: tras un turno hay duración y
+  // avisos de cuota. La entrada se reconoce por el placeholder y su pie,
+  // nunca por el último mensaje del historial.
   const footer = lines.findIndex((l, i) => i > prompt && /· Context \d+(?:[.,]\d+)?% left/.test(l));
   if (footer < 0) return BLOCKED;
   // Un menú o aviso interactivo bajo la entrada no es el compositor normal.
-  if (lines.slice(footer + 1).some(l => l.trim() !== '' && !/^\s*(?:← for agents · \? for shortcuts|⚠ \d+ warnings? · f2 to view)/.test(l))) return BLOCKED;
+  if (lines.slice(footer + 1).some(l => l.trim() !== '' && !/^\s*(?:← for agents · \? for shortcuts|⚠ \d+ warnings? · f2 to view|left · weekly \d+%)/.test(l))) return BLOCKED;
   const text = [lines[prompt]!.slice(2), ...lines.slice(prompt + 1, footer).map(l => l.replace(/^ {2}/, ''))].join('\n').trimEnd();
   if (text === 'Ask Codex to do anything' && /\x1b\[(?:0;)?2mAsk Codex to do anything/.test(raw[prompt]!)) {
     return { kind: 'empty', text: '' };
