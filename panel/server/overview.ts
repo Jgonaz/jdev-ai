@@ -2,21 +2,34 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { backlogLatestMtime } from './backlog.ts';
 import type { BacklogStore } from './backlog.ts';
+import { roadmapLatestMtime } from './roadmap.ts';
+import type { RoadmapStore } from './roadmap.ts';
 import type { HistoryEntry, HistoryState, HistoryStore } from './history.ts';
 import type { Project } from './projects.ts';
 
 // Resumen de todos los proyectos para la pantalla Inicio (GET /api/overview).
-// Solo lee: reutiliza las cachés por archivo del backlog y del historial.
+// Solo lee: reutiliza las cachés por archivo del backlog, el roadmap y el historial.
 
 const execFileAsync = promisify(execFile);
 
 /** Número de entradas de «Actividad reciente». */
 export const RECENT_ENTRIES = 8;
 
+export type OverviewRoadmap = {
+  /** Tareas sin contar las descartadas. */
+  total: number;
+  done: number;
+  /** Tareas listas con `owner: persona`. */
+  waitingForPerson: number;
+  next: { id: string; title: string; position: string | null } | null;
+};
+
 export type OverviewProject = {
   id: string;
   branch: string | null;
   backlog: { backlog: number; todo: number; inProgress: number };
+  /** Null si el proyecto no tiene docs/roadmap; sin el campo si no se pasa su lector. */
+  roadmap?: OverviewRoadmap | null;
   /** Worktrees abiertos del proyecto. */
   worktrees: number;
   /** Milisegundos desde la época de la última actividad (0 si no se conoce ninguna). */
@@ -71,6 +84,8 @@ export type OverviewInput = {
   allProjects: readonly Project[];
   sessions: readonly { project: string; updatedAt: number }[];
   backlog: BacklogStore;
+  /** Sin él no se calcula el avance del roadmap. */
+  roadmap?: RoadmapStore;
   history: HistoryStore;
   gitName: string | null;
 };
@@ -78,6 +93,16 @@ export type OverviewInput = {
 /** Ordena por actividad (más reciente primero); a igualdad, por identificador. */
 export function compareActivity(a: { id: string; lastActivity: number }, b: { id: string; lastActivity: number }): number {
   return b.lastActivity - a.lastActivity || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+// Avance del roadmap de un proyecto y la fecha de su último cambio.
+async function resumenRoadmap(store: RoadmapStore, ruta: string): Promise<{ roadmap: OverviewRoadmap | null; mtime: number }> {
+  const [plan, mtime] = await Promise.all([store.plan(ruta), roadmapLatestMtime(ruta)]);
+  if (!plan.hasRoadmap) return { roadmap: null, mtime };
+  const { total, done, waitingForPerson } = plan.summary;
+  const siguiente = plan.tasks.find((t) => t.isNext);
+  const next = siguiente ? { id: siguiente.id, title: siguiente.title, position: siguiente.position } : null;
+  return { roadmap: { total, done, waitingForPerson, next }, mtime };
 }
 
 export async function buildOverview(input: OverviewInput): Promise<Overview> {
@@ -88,7 +113,11 @@ export async function buildOverview(input: OverviewInput): Promise<Overview> {
 
   const projects = await Promise.all(
     input.projects.map(async (p): Promise<OverviewProject> => {
-      const [{ items }, mtimeBacklog] = await Promise.all([input.backlog.list(p.path), backlogLatestMtime(p.path)]);
+      const [{ items }, mtimeBacklog, plan] = await Promise.all([
+        input.backlog.list(p.path),
+        backlogLatestMtime(p.path),
+        input.roadmap ? resumenRoadmap(input.roadmap, p.path) : null,
+      ]);
       const backlog = { backlog: 0, todo: 0, inProgress: 0 };
       for (const it of items) {
         if (it.status === 'backlog') backlog.backlog++;
@@ -97,12 +126,13 @@ export async function buildOverview(input: OverviewInput): Promise<Overview> {
       }
       // La misma «última» que bin/session-status y que cuenta los pendientes vigentes.
       const ultima = entradas.find((e) => e.project === p.id && e.latest) ?? null;
-      let lastActivity = Math.max(mtimeBacklog, ultima ? entryTime(ultima.date) : 0);
+      let lastActivity = Math.max(mtimeBacklog, plan?.mtime ?? 0, ultima ? entryTime(ultima.date) : 0);
       for (const s of input.sessions) if (s.project === p.id) lastActivity = Math.max(lastActivity, s.updatedAt);
       return {
         id: p.id,
         branch: p.branch,
         backlog,
+        ...(plan ? { roadmap: plan.roadmap } : {}),
         worktrees: p.worktrees.length,
         lastActivity,
         lastEntry: ultima ? { title: ultima.title, state: ultima.state, file: ultima.file } : null,

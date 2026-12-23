@@ -5,6 +5,7 @@ import type {
   BacklogDetail,
   BacklogList,
   BacklogState,
+  Board,
   CommitPreview,
   Done,
   ChangesOverview,
@@ -18,6 +19,9 @@ import type {
   Overview,
   ProjectInfo,
   RecentSession,
+  RoadmapDetail,
+  RoadmapList,
+  RoadmapState,
   SessionInfo,
   SessionRequest,
   Settings,
@@ -186,7 +190,11 @@ export const api = {
   backlog: (proyecto: string, signal?: AbortSignal) => request<BacklogList>(`${projectBase(proyecto)}/backlog`, { signal }),
   backlogItem: (proyecto: string, item: string, signal?: AbortSignal) =>
     request<{ item: BacklogDetail }>(`${projectBase(proyecto)}/backlog/${encodeURIComponent(item)}`, { signal }).then((r) => r.item),
-  commitPreview: (proyecto: string, signal?: AbortSignal) => request<CommitPreview>(`${projectBase(proyecto)}/backlog/commit-preview`, { signal }),
+  roadmap: (proyecto: string, signal?: AbortSignal) => request<RoadmapList>(`${projectBase(proyecto)}/roadmap`, { signal }),
+  roadmapTask: (proyecto: string, tarea: string, signal?: AbortSignal) =>
+    request<{ item: RoadmapDetail }>(`${projectBase(proyecto)}/roadmap/${encodeURIComponent(tarea)}`, { signal }).then((r) => r.item),
+  commitPreview: (proyecto: string, tablero: Board, signal?: AbortSignal) =>
+    request<CommitPreview>(`${projectBase(proyecto)}/${tablero}/commit-preview`, { signal }),
   guides: (proyecto: string, signal?: AbortSignal) =>
     request<{ guides: Guide[] }>(`${projectBase(proyecto)}/guides`, { signal }).then((r) => r.guides),
   guide: (proyecto: string, ruta: string, signal?: AbortSignal) =>
@@ -272,16 +280,16 @@ const projectBase = (proyecto: string) => `/api/projects/${encodeURIComponent(pr
 const skillsBase = (proyecto: string) => (proyecto === USER_PROJECT ? '/api/user-skills' : `${projectBase(proyecto)}/skills`);
 const mcpsBase = (proyecto: string) => (proyecto === USER_PROJECT ? '/api/user-mcps' : `${projectBase(proyecto)}/mcps`);
 
-/** Resultado de mover un elemento: el 409 trae la versión actual del elemento. */
-export type MoveResult =
-  | { ok: true; item: BacklogDetail }
-  | { ok: false; status: number; error: string; item?: BacklogDetail };
+/** Resultado de mover un elemento o una tarea: el 409 trae su versión actual. */
+export type MoveResult<D = BacklogDetail> =
+  | { ok: true; item: D }
+  | { ok: false; status: number; error: string; item?: D };
 
-/** POST …/backlog/:itemId/move. No lanza: los rechazos (400, 409, 422, red) vuelven como resultado. */
-export async function moveBacklogItem(proyecto: string, item: string, to: BacklogState, etag: string): Promise<MoveResult> {
+// POST …/:tablero/:id/move. No lanza: los rechazos (400, 409, 422, red) vuelven como resultado.
+async function moveBoardItem<D>(proyecto: string, tablero: Board, item: string, to: string, etag: string): Promise<MoveResult<D>> {
   let res: Response;
   try {
-    res = await fetch(`${projectBase(proyecto)}/backlog/${encodeURIComponent(item)}/move`, {
+    res = await fetch(`${projectBase(proyecto)}/${tablero}/${encodeURIComponent(item)}/move`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ to, etag }),
@@ -291,14 +299,14 @@ export async function moveBacklogItem(proyecto: string, item: string, to: Backlo
   }
   if (res.ok) {
     try {
-      return { ok: true, item: ((await res.json()) as { item: BacklogDetail }).item };
+      return { ok: true, item: ((await res.json()) as { item: D }).item };
     } catch {
       return { ok: false, status: res.status, error: 'Respuesta del panel ilegible.' };
     }
   }
   if (res.status === 401) return { ok: false, status: 401, error: await errorMessage(res) };
   try {
-    const cuerpo = (await res.json()) as { error?: unknown; item?: BacklogDetail };
+    const cuerpo = (await res.json()) as { error?: unknown; item?: D };
     return {
       ok: false,
       status: res.status,
@@ -310,20 +318,27 @@ export async function moveBacklogItem(proyecto: string, item: string, to: Backlo
   }
 }
 
-/** Resultado del commit del backlog: 200 hecho, 207 commit sin push, otro estado rechazado (sin commit). */
+export const moveBacklogItem = (proyecto: string, item: string, to: BacklogState, etag: string) =>
+  moveBoardItem<BacklogDetail>(proyecto, 'backlog', item, to, etag);
+
+export const moveRoadmapTask = (proyecto: string, tarea: string, to: RoadmapState, etag: string) =>
+  moveBoardItem<RoadmapDetail>(proyecto, 'roadmap', tarea, to, etag);
+
+/** Resultado del commit del backlog o del roadmap: 200 hecho, 207 commit sin push, otro estado rechazado (sin commit). */
 export type CommitResponse =
   | { kind: 'ok'; commit: string; pushed: boolean; output: string }
   | { kind: 'push-failed'; commit: string; error: string; output: string }
   | { kind: 'failed'; status: number; error: string; output: string };
 
-/** POST …/backlog/commit. No lanza: los rechazos y los fallos de red vuelven como resultado. */
-export async function commitBacklog(
+/** POST …/{backlog,roadmap}/commit. No lanza: los rechazos y los fallos de red vuelven como resultado. */
+export async function commitBoard(
   proyecto: string,
+  tablero: Board,
   cuerpo: { message: string; push: boolean; fingerprint: string },
 ): Promise<CommitResponse> {
   let res: Response;
   try {
-    res = await fetch(`${projectBase(proyecto)}/backlog/commit`, {
+    res = await fetch(`${projectBase(proyecto)}/${tablero}/commit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cuerpo),

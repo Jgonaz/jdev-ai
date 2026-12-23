@@ -312,6 +312,7 @@ export function BacklogScreen(props: {
       {confirmando === actual.id && (
         <CommitDialog
           project={actual.id}
+          board="backlog"
           onClose={() => setConfirmando(null)}
           onFinished={() => cargarLista(actual.id)}
         />

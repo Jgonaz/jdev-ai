@@ -30,7 +30,7 @@ export function useSidebarWidth(): { panel: PanelWidth; compact: boolean; width:
 export type SidebarExtra = { id: string; name: string; mono: string; color: string };
 
 /**
- * Barra lateral común a Backlog, Cambios, Guías, Skills y MCPs. Cada enlace lleva al otro
+ * Barra lateral común a Backlog, Roadmap, Cambios, Guías, Skills y MCPs. Cada enlace lleva al otro
  * proyecto en la misma pantalla, y el recuento (si lo hay) es el de la pantalla:
  * `counts[id]` es null mientras no se conoce o no aplica, y entonces no se pinta.
  */
@@ -43,9 +43,11 @@ export function ProjectSidebar(props: {
   sidebar: ReturnType<typeof useSidebarWidth>;
   counts: Readonly<Record<string, number | null | undefined>>;
   /** Texto accesible del recuento: «3 elementos abiertos». */
-  countLabel: (n: number) => string;
+  countLabel: (n: number, id: string) => string;
   /** Texto visible del recuento si no es solo el número («13 cambios»); con la barra reducida a monogramas se ve el número. */
-  countText?: (n: number) => string;
+  countText?: (n: number, id: string) => string;
+  /** Texto de un proyecto sin recuento («sin roadmap»); null si aún no se sabe. */
+  missingText?: (id: string) => string | null;
   /** Ancho que ocupan otros paneles en línea del mismo contenedor (el detalle del Backlog). */
   reserved?: number;
 }) {
@@ -57,7 +59,7 @@ export function ProjectSidebar(props: {
         <ul>
           {props.projects.map((p) => (
             <li key={p.id}>
-              <SidebarRow screen={props.screen} id={p.id} name={p.name} project={p} current={p.id === props.currentId} counts={props.counts} countLabel={props.countLabel} countText={props.countText} remember />
+              <SidebarRow screen={props.screen} id={p.id} name={p.name} project={p} current={p.id === props.currentId} counts={props.counts} countLabel={props.countLabel} countText={props.countText} missingText={props.missingText} remember />
             </li>
           ))}
         </ul>
@@ -98,21 +100,23 @@ function SidebarRow(props: {
   project: Pick<ProjectInfo, 'mono' | 'color'>;
   current: boolean;
   counts: Readonly<Record<string, number | null | undefined>>;
-  countLabel: (n: number) => string;
-  countText?: (n: number) => string;
+  countLabel: (n: number, id: string) => string;
+  countText?: (n: number, id: string) => string;
+  missingText?: (id: string) => string | null;
   /** Recordar el proyecto como el último usado al pulsarlo (no la entrada «Usuario»). */
   remember?: boolean;
 }) {
   const n = props.counts[props.id] ?? null;
+  const falta = n === null ? (props.missingText?.(props.id) ?? null) : null;
   return (
     <a className="prow" href={projectHref(props.screen, props.id)} onClick={props.remember ? () => saveLastProject(props.id) : undefined} aria-current={props.current ? 'page' : undefined}>
       <Monogram project={props.project} />
       <span className="prow__name">{props.name}</span>
       {n !== null && (
-        <span className="prow__count" aria-label={props.countLabel(n)}>
+        <span className="prow__count" aria-label={props.countLabel(n, props.id)}>
           {props.countText ? (
             <>
-              <span className="prow__long" aria-hidden="true">{props.countText(n)}</span>
+              <span className="prow__long" aria-hidden="true">{props.countText(n, props.id)}</span>
               <span className="prow__short" aria-hidden="true">{n > 0 ? n : ''}</span>
             </>
           ) : (
@@ -120,6 +124,7 @@ function SidebarRow(props: {
           )}
         </span>
       )}
+      {falta !== null && <span className="prow__count prow__long">{falta}</span>}
     </a>
   );
 }

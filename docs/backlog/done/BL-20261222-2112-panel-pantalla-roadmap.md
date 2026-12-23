@@ -2,15 +2,17 @@
 id: BL-20261222-2112-panel-pantalla-roadmap
 title: "Pantalla Roadmap en el panel gráfico"
 type: feature
-status: todo
+status: done
 priority: media
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-23
 refs:
   - "rules/roadmap.md"
   - "openspec/specs/project-roadmap/spec.md"
   - "panel/server/backlog.ts"
   - "panel/src/components/proyectos/Board.tsx"
+  - "openspec/changes/archive/2026-12-23-panel-roadmap/"
+  - "https://claude.ai/artifact/LZAM1DWtDmWKUV1piixLxv"
 ---
 
 # Pantalla Roadmap en el panel gráfico
@@ -23,8 +25,9 @@ ve abriendo los archivos. Falta una pantalla Roadmap, hermana de Backlog, que
 enseñe las tareas en columnas por estado, ordenadas por fase y posición, con
 la siguiente tarea destacada y las que esperan a la persona bien visibles. Es
 el segundo hito acordado al crear la convención; se dejó aparte para poder
-usar antes el roadmap con los agentes. Para abordarlo hay que decidir si el
-código del backlog se generaliza para servir a los dos tableros o se duplica.
+usar antes el roadmap con los agentes. **Hecho el 2026-12-23**: la pantalla
+existe con la disposición «plan por fases» y lo común con el backlog se
+extrajo a un módulo compartido del servidor.
 
 ## Contexto
 
@@ -64,3 +67,12 @@ duplica, y si el panel podrá reordenar tareas o solo moverlas de estado.
 - El detalle de una tarea permite moverla de estado y abrir una sesión para
   trabajar en ella, como en el backlog.
 - Inicio muestra el avance del roadmap de cada proyecto que lo tenga.
+
+## Resultado
+
+Implementada con el cambio OpenSpec `panel-roadmap` y el diseño
+https://claude.ai/artifact/LZAM1DWtDmWKUV1piixLxv (disposición B). El panel
+muestra el plan por fases, la siguiente tarea y las que esperan a la persona,
+permite mover tareas y confirmar los cambios con commit, y enseña el avance en
+Inicio. No crea, edita ni reordena tareas. QA hecho en el navegador, con las
+pruebas mutables sobre un proyecto temporal.

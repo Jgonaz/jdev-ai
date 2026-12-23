@@ -18,8 +18,13 @@ import {
   tokensMatch,
 } from './auth.ts';
 import { ArchiveStore } from './archive.ts';
-import { BacklogError, BacklogStore, BacklogWatcher, ITEM_ID_RE, pendingChanges, toListItem } from './backlog.ts';
-import { commitBacklog, commitPreview, validateCommitRequest } from './backlog-commit.ts';
+import { BacklogStore, BacklogWatcher, ITEM_ID_RE, pendingChanges, toListItem } from './backlog.ts';
+import { BACKLOG_COMMIT, commitBoard, commitPreview, validateCommitRequest } from './backlog-commit.ts';
+import type { CommitConfig } from './backlog-commit.ts';
+import { ROADMAP_COMMIT, RoadmapStore, RoadmapWatcher, TASK_ID_RE, roadmapPendingChanges, toTaskListItem } from './roadmap.ts';
+import type { RoadmapResponse } from './roadmap.ts';
+import { BoardError, SerialQueue } from './state-board.ts';
+import type { FolderWatcher } from './state-board.ts';
 import { checkNote, isConversationId, isConversationKey, resolveDone } from './conversations.ts';
 import { GuideError, listGuides, readGuide } from './guides.ts';
 import { McpError, discoverMcps, mcpFile, resolveMcp, summarizeMcps } from './mcps.ts';
@@ -330,10 +335,19 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const carpetasImagen = opts.imageDirs ?? defaultImageDirs(opts.harnessRoot, subidas);
   const detenerLimpieza = startUploadCleanup(subidas);
 
-  const backlog = new BacklogStore();
+  // Una sola cola por proyecto para los dos tableros: sus `git mv` y commits no se pisan el índice.
+  const colaTableros = new SerialQueue();
+  const backlog = new BacklogStore(colaTableros);
   const vigilanteBacklog = new BacklogWatcher({
     projects: async () => (await sesiones.projectList()).map((p) => ({ id: p.id, path: p.path })),
     onChange: (project) => broadcast({ type: 'backlog', project }),
+    fallbackMs: opts.backlogFallbackMs,
+  });
+
+  const roadmap = new RoadmapStore(colaTableros);
+  const vigilanteRoadmap = new RoadmapWatcher({
+    projects: async () => (await sesiones.projectList()).map((p) => ({ id: p.id, path: p.path })),
+    onChange: (project) => broadcast({ type: 'roadmap', project }),
     fallbackMs: opts.backlogFallbackMs,
   });
 
@@ -417,7 +431,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   // Resumen de Inicio: se calcula al pedirlo y se reutiliza hasta el siguiente
-  // aviso de sesiones, backlog o historial (o 10 s, por los cambios de rama y
+  // aviso de sesiones, backlog, roadmap o historial (o 10 s, por los cambios de rama y
   // worktrees que no avisan). No hay evento propio: el cliente vuelve a pedirlo
   // con esos avisos, con debounce, y al volver a la ventana.
   const RESUMEN_TTL_MS = 10000;
@@ -441,6 +455,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         // Las terminales sin agente tampoco: no son trabajo de un agente.
         sessions: sesiones.list().filter((x) => x.agent !== SHELL_AGENT && (!x.archived || x.state === 'waiting')),
         backlog,
+        roadmap,
         history: historial,
         gitName: await nombreGit,
       });
@@ -473,7 +488,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   function broadcast(mensaje: unknown): void {
     const tipo = (mensaje as { type?: unknown } | null)?.type;
-    if (tipo === 'sessions' || tipo === 'conversations' || tipo === 'backlog' || tipo === 'history') invalidarResumen();
+    if (tipo === 'sessions' || tipo === 'conversations' || tipo === 'backlog' || tipo === 'roadmap' || tipo === 'history') invalidarResumen();
     const texto = JSON.stringify(mensaje);
     for (const c of clientes) if (c.readyState === WebSocket.OPEN) c.send(texto);
   }
@@ -1280,9 +1295,131 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     }
   }
 
-  // /api/projects/:id/{backlog,guides,skills,mcps,changes}[/...]: lectura del backlog, las
-  // guías, las skills, los MCP y los cambios (checkout principal y worktrees) del proyecto, y cambio de
-  // estado de un elemento.
+  // /api/projects/:id/{backlog,roadmap}[/...]: los dos tableros del proyecto comparten las rutas
+  // (lista, detalle, movimiento y «Confirmar cambios»); cambian su contenido y sus textos.
+  type Tablero = {
+    evento: 'backlog' | 'roadmap';
+    idPattern: RegExp;
+    commit: CommitConfig;
+    vigilante: FolderWatcher;
+    store: {
+      exclusive<T>(ruta: string, tarea: () => Promise<T>): Promise<T>;
+      move(ruta: string, id: string, to: unknown, etag: unknown): Promise<unknown>;
+    };
+    lista: (ruta: string) => Promise<unknown>;
+    detalle: (ruta: string, id: string) => Promise<unknown>;
+    textos: { idNoValido: string; noExiste: string; errorAlMover: string };
+  };
+  const tableros: Record<Tablero['evento'], Tablero> = {
+    backlog: {
+      evento: 'backlog',
+      idPattern: ITEM_ID_RE,
+      commit: BACKLOG_COMMIT,
+      vigilante: vigilanteBacklog,
+      store: backlog,
+      lista: async (ruta) => {
+        const [lista, pending] = await Promise.all([backlog.list(ruta), pendingChanges(ruta)]);
+        return { items: lista.items.map(toListItem), pending, hasBacklog: lista.hasBacklog };
+      },
+      detalle: (ruta, id) => backlog.get(ruta, id),
+      textos: {
+        idNoValido: 'Identificador de elemento no válido.',
+        noExiste: 'El elemento no existe.',
+        errorAlMover: 'Error moviendo el elemento del backlog:',
+      },
+    },
+    roadmap: {
+      evento: 'roadmap',
+      idPattern: TASK_ID_RE,
+      commit: ROADMAP_COMMIT,
+      vigilante: vigilanteRoadmap,
+      store: roadmap,
+      lista: async (ruta): Promise<RoadmapResponse> => {
+        const [plan, pending] = await Promise.all([roadmap.plan(ruta), roadmapPendingChanges(ruta)]);
+        return { ...plan, tasks: plan.tasks.map(toTaskListItem), pending };
+      },
+      detalle: (ruta, id) => roadmap.detail(ruta, id),
+      textos: {
+        idNoValido: 'Identificador de tarea no válido.',
+        noExiste: 'La tarea no existe.',
+        errorAlMover: 'Error moviendo la tarea del roadmap:',
+      },
+    },
+  };
+
+  async function boardApi(
+    req: IncomingMessage,
+    res: ServerResponse,
+    proyecto: { id: string; path: string },
+    tablero: Tablero,
+    resto: string,
+    soloMetodo: (permitido: string) => boolean,
+  ): Promise<void> {
+    const { evento, store, vigilante, textos } = tablero;
+    if (resto === '') {
+      if (!soloMetodo('GET')) return;
+      sendJson(res, 200, await tablero.lista(proyecto.path));
+      return;
+    }
+    if (resto === 'commit-preview') {
+      if (!soloMetodo('GET')) return;
+      try {
+        sendJson(res, 200, await commitPreview(proyecto.path, tablero.commit));
+      } catch (err) {
+        if (!(err instanceof BoardError)) throw err;
+        sendJson(res, err.status, { error: err.message });
+      }
+      return;
+    }
+    if (resto === 'commit') {
+      if (!soloMetodo('POST')) return;
+      const cuerpo = await parseJsonBody(req, res);
+      if (!cuerpo) return;
+      const fase = (phase: string) => broadcast({ type: `${evento}-commit`, project: proyecto.id, phase });
+      try {
+        const peticion = validateCommitRequest({ message: cuerpo.message, push: cuerpo.push, fingerprint: cuerpo.fingerprint }, tablero.commit);
+        // En la cola de los movimientos: ningún `git mv` del panel se cuela a medias en el commit.
+        const r = await store.exclusive(proyecto.path, () => commitBoard(tablero.commit, proyecto.path, peticion, fase));
+        await vigilante.mark(proyecto.id);
+        broadcast({ type: evento, project: proyecto.id });
+        const { status, ...respuesta } = r;
+        sendJson(res, status, respuesta);
+      } catch (err) {
+        if (!(err instanceof BoardError)) throw err;
+        sendJson(res, err.status, { error: err.message });
+      }
+      return;
+    }
+    const e = /^([^/]+)(\/move)?$/.exec(resto);
+    if (!e || !tablero.idPattern.test(e[1]!)) {
+      sendJson(res, e ? 400 : 404, { error: e ? textos.idNoValido : 'no encontrado' });
+      return;
+    }
+    const itemId = e[1]!;
+    if (!e[2]) {
+      if (!soloMetodo('GET')) return;
+      const item = await tablero.detalle(proyecto.path, itemId);
+      if (!item) sendJson(res, 404, { error: textos.noExiste });
+      else sendJson(res, 200, { item });
+      return;
+    }
+    if (!soloMetodo('POST')) return;
+    const cuerpo = await parseJsonBody(req, res);
+    if (!cuerpo) return;
+    try {
+      const item = await store.move(proyecto.path, itemId, cuerpo.to, cuerpo.etag);
+      await vigilante.mark(proyecto.id);
+      broadcast({ type: evento, project: proyecto.id });
+      sendJson(res, 200, { item });
+    } catch (err) {
+      if (!(err instanceof BoardError)) throw err;
+      if (err.status >= 500) console.error(textos.errorAlMover, err.message);
+      sendJson(res, err.status, err.item ? { error: err.message, item: err.item } : { error: err.message });
+    }
+  }
+
+  // /api/projects/:id/{guides,skills,mcps,changes}[/...]: lectura de las guías, las skills, los
+  // MCP y los cambios (checkout principal y worktrees) del proyecto.
   // /api/projects/:id/run (POST, DELETE): arrancar y parar su servidor de desarrollo.
   // /api/projects/:id/removal-check (GET) y DELETE /api/projects/:id {confirm}: qué impediría
   // eliminar del disco un proyecto archivado y su borrado (ver project-removal.ts).
@@ -1293,7 +1430,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     url: URL,
     metodo: string,
   ): Promise<void> {
-    const m = /^\/api\/projects\/([^/]+)(?:\/(backlog|guides|skills|mcps|changes|run|removal-check|info)(?:\/(.*))?)?$/.exec(pathname);
+    const m = /^\/api\/projects\/([^/]+)(?:\/(backlog|roadmap|guides|skills|mcps|changes|run|removal-check|info)(?:\/(.*))?)?$/.exec(pathname);
     if (!m) {
       sendJson(res, 404, { error: 'no encontrado' });
       return;
@@ -1394,68 +1531,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       return;
     }
 
-    if (recurso === 'backlog') {
-      if (resto === '') {
-        if (!soloMetodo('GET')) return;
-        const [lista, pending] = await Promise.all([backlog.list(proyecto.path), pendingChanges(proyecto.path)]);
-        sendJson(res, 200, { items: lista.items.map(toListItem), pending, hasBacklog: lista.hasBacklog });
-        return;
-      }
-      if (resto === 'commit-preview') {
-        if (!soloMetodo('GET')) return;
-        try {
-          sendJson(res, 200, await commitPreview(proyecto.path));
-        } catch (err) {
-          if (!(err instanceof BacklogError)) throw err;
-          sendJson(res, err.status, { error: err.message });
-        }
-        return;
-      }
-      if (resto === 'commit') {
-        if (!soloMetodo('POST')) return;
-        const cuerpo = await parseJsonBody(req, res);
-        if (!cuerpo) return;
-        const fase = (phase: string) => broadcast({ type: 'backlog-commit', project: proyecto.id, phase });
-        try {
-          const peticion = validateCommitRequest({ message: cuerpo.message, push: cuerpo.push, fingerprint: cuerpo.fingerprint });
-          // En la cola de los movimientos: ningún `git mv` del panel se cuela a medias en el commit.
-          const r = await backlog.exclusive(proyecto.path, () => commitBacklog(proyecto.path, peticion, fase));
-          await vigilanteBacklog.mark(proyecto.id);
-          broadcast({ type: 'backlog', project: proyecto.id });
-          const { status, ...respuesta } = r;
-          sendJson(res, status, respuesta);
-        } catch (err) {
-          if (!(err instanceof BacklogError)) throw err;
-          sendJson(res, err.status, { error: err.message });
-        }
-        return;
-      }
-      const e = /^([^/]+)(\/move)?$/.exec(resto);
-      if (!e || !ITEM_ID_RE.test(e[1]!)) {
-        sendJson(res, e ? 400 : 404, { error: e ? 'Identificador de elemento no válido.' : 'no encontrado' });
-        return;
-      }
-      const itemId = e[1]!;
-      if (!e[2]) {
-        if (!soloMetodo('GET')) return;
-        const item = await backlog.get(proyecto.path, itemId);
-        if (!item) sendJson(res, 404, { error: 'El elemento no existe.' });
-        else sendJson(res, 200, { item });
-        return;
-      }
-      if (!soloMetodo('POST')) return;
-      const cuerpo = await parseJsonBody(req, res);
-      if (!cuerpo) return;
-      try {
-        const item = await backlog.move(proyecto.path, itemId, cuerpo.to, cuerpo.etag);
-        await vigilanteBacklog.mark(proyecto.id);
-        broadcast({ type: 'backlog', project: proyecto.id });
-        sendJson(res, 200, { item });
-      } catch (err) {
-        if (!(err instanceof BacklogError)) throw err;
-        if (err.status >= 500) console.error('Error moviendo el elemento del backlog:', err.message);
-        sendJson(res, err.status, err.item ? { error: err.message, item: err.item } : { error: err.message });
-      }
+    if (recurso === 'backlog' || recurso === 'roadmap') {
+      await boardApi(req, res, proyecto, tableros[recurso], resto, soloMetodo);
       return;
     }
 
@@ -2319,6 +2396,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   void sesiones.start();
   void vigilanteBacklog.start();
+  void vigilanteRoadmap.start();
   void vigilanteHistorial.start();
   vigilanteProyectos.start();
   if (opts.indexActivityAtStart && readSettings(opts.configDir).inicio.activity) actividad.start();
@@ -2337,6 +2415,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           new Promise<void>((fin) => {
             sesiones.stop();
             vigilanteBacklog.stop();
+            vigilanteRoadmap.stop();
             vigilanteHistorial.stop();
             vigilanteProyectos.stop();
             detenerLimpieza();

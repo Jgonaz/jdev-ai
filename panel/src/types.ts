@@ -183,10 +183,10 @@ export type BacklogDetail = BacklogItem & {
 
 export type BacklogList = { items: BacklogItem[]; pending: number; hasBacklog: boolean };
 
-/** Cambio de un archivo de docs/backlog en la vista previa del commit. */
+/** Cambio de un archivo de docs/backlog (o de docs/roadmap) en la vista previa del commit. */
 export type CommitFile = { status: 'moved' | 'modified' | 'added' | 'deleted'; path: string; from?: string };
 
-/** GET /api/projects/:id/backlog/commit-preview. */
+/** GET /api/projects/:id/{backlog,roadmap}/commit-preview. */
 export type CommitPreview = {
   branch: string | null;
   detached: boolean;
@@ -292,6 +292,98 @@ export type FileDiff = {
   patch: string | null;
 };
 
+// ------------------------------------------------------------------ Roadmap
+// Reflejan los tipos de panel/server/roadmap.ts (formato de rules/roadmap.md).
+
+export type RoadmapState = 'todo' | 'in-progress' | 'done' | 'discarded';
+export type RoadmapOwner = 'agente' | 'persona';
+export type RoadmapWarning =
+  | 'invalid-yaml'
+  | 'status-mismatch'
+  | 'id-mismatch'
+  | 'missing-phase'
+  | 'unknown-phase'
+  | 'missing-order'
+  | 'duplicate-order'
+  | 'missing-owner'
+  | 'unknown-dependency'
+  | 'dependency-cycle';
+
+/** Fase del `README.md`; `goal` y `exit` son Markdown en bruto. */
+export type RoadmapPhase = { number: number; name: string; goal: string | null; exit: string | null };
+
+/** Tarea de GET /api/projects/:id/roadmap, con lo que el servidor calcula sobre el conjunto. */
+export type RoadmapTask = {
+  /** Nombre del archivo sin `.md`. */
+  id: string;
+  file: string;
+  /** Estado según la carpeta (manda sobre el campo `status`). */
+  status: RoadmapState;
+  title: string;
+  phase: number | null;
+  order: number | null;
+  /** `fase.orden` (p. ej. `1.30`), o null si falta alguno. */
+  position: string | null;
+  owner: RoadmapOwner | null;
+  dependsOn: string[];
+  created: string | null;
+  updated: string | null;
+  summary: string | null;
+  /** Tiempo estimado de lectura del resumen, en segundos (0 sin resumen). */
+  readSeconds: number;
+  warnings: RoadmapWarning[];
+  etag: string;
+  /** En `todo` y con todas sus dependencias hechas. */
+  ready: boolean;
+  /** Dependencias no cumplidas; se calcula en todos los estados. */
+  waitingFor: string[];
+  isNext: boolean;
+  unblocks: string[];
+  /** Su resumen la declara pendiente de desglosar. */
+  coarse: boolean;
+};
+
+/** Tarea completa de GET /api/projects/:id/roadmap/:taskId. */
+export type RoadmapDetail = RoadmapTask & {
+  header: Record<string, unknown> | null;
+  /** Markdown tras el título `#`. */
+  body: string;
+  source: string;
+  /** Ruta relativa a la raíz del proyecto (docs/roadmap/<estado>/<archivo>). */
+  path: string;
+};
+
+export type RoadmapSummary = {
+  /** Sin contar las descartadas. */
+  total: number;
+  done: number;
+  inProgress: number;
+  /** Tareas listas con `owner: persona`. */
+  waitingForPerson: number;
+};
+
+export type RoadmapList = {
+  hasRoadmap: boolean;
+  /** Cambios sin commit en docs/roadmap. */
+  pending: number;
+  phases: RoadmapPhase[];
+  /** Ordenadas por fase y orden. */
+  tasks: RoadmapTask[];
+  next: string | null;
+  summary: RoadmapSummary;
+};
+
+/** Avance del roadmap de un proyecto en GET /api/overview. */
+export type OverviewRoadmap = {
+  total: number;
+  done: number;
+  waitingForPerson: number;
+  next: { id: string; title: string; position: string | null } | null;
+};
+
+/** Los dos tableros de un proyecto: comparten las rutas de detalle, movimiento y commit. */
+export type Board = 'backlog' | 'roadmap';
+
 // ---------------------------------------------------------------- Historial
 
 export type HistoryState = 'finalizada' | 'en curso' | 'bloqueada' | 'desconocido';
@@ -343,6 +435,8 @@ export type OverviewProject = {
   id: string;
   branch: string | null;
   backlog: { backlog: number; todo: number; inProgress: number };
+  /** Null si el proyecto no tiene docs/roadmap. */
+  roadmap?: OverviewRoadmap | null;
   worktrees: number;
   /** Milisegundos desde la época (0 si no se conoce). */
   lastActivity: number;

@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { api, commitBacklog } from '../../api.ts';
+import { api, commitBoard } from '../../api.ts';
 import { commitOutcome, fileChangeLabel, loadPushPreference, phaseLabel, pushTargetNote, savePushPreference } from '../../lib/backlogCommit.ts';
 import type { CommitOutcome } from '../../lib/backlogCommit.ts';
 import { useSessions } from '../../state/SessionsContext.tsx';
-import type { CommitPhase, CommitPreview } from '../../types.ts';
+import type { Board, CommitPhase, CommitPreview } from '../../types.ts';
 import { Modal } from '../Modal.tsx';
 
 type Vista = { estado: 'cargando' } | { estado: 'ok'; data: CommitPreview } | { estado: 'error'; mensaje: string };
 
 /**
- * «Confirmar cambios» del backlog: archivos, rama, mensaje editable y push
- * opcional. El commit solo incluye docs/backlog/ y respeta los hooks del
+ * «Confirmar cambios» del backlog o del roadmap: archivos, rama, mensaje editable
+ * y push opcional. El commit solo incluye docs/<tablero>/ y respeta los hooks del
  * proyecto; si fallan, se muestra su salida.
  */
-export function CommitDialog(props: { project: string; onClose: () => void; onFinished: () => void }) {
-  const { project, onClose, onFinished } = props;
-  const { onBacklogCommitPhase } = useSessions();
+export function CommitDialog(props: { project: string; board: Board; onClose: () => void; onFinished: () => void }) {
+  const { project, board, onClose, onFinished } = props;
+  const carpeta = `docs/${board}/`;
+  const { onBacklogCommitPhase, onRoadmapCommitPhase } = useSessions();
+  const alCambiarFase = board === 'roadmap' ? onRoadmapCommitPhase : onBacklogCommitPhase;
   const [vista, setVista] = useState<Vista>({ estado: 'cargando' });
   const [mensaje, setMensaje] = useState('');
   const [push, setPush] = useState(() => loadPushPreference());
@@ -31,7 +33,7 @@ export function CommitDialog(props: { project: string; onClose: () => void; onFi
   const cargar = useCallback(
     (signal?: AbortSignal) => {
       api
-        .commitPreview(project, signal)
+        .commitPreview(project, board, signal)
         .then((data) => {
           // Si la persona no ha editado el mensaje, se sustituye por la nueva propuesta.
           setMensaje((m) => (m === '' || m === propuesto.current ? data.message : m));
@@ -43,7 +45,7 @@ export function CommitDialog(props: { project: string; onClose: () => void; onFi
           setVista({ estado: 'error', mensaje: e instanceof Error ? e.message : String(e) });
         });
     },
-    [project],
+    [project, board],
   );
 
   useEffect(() => {
@@ -62,10 +64,10 @@ export function CommitDialog(props: { project: string; onClose: () => void; onFi
 
   useEffect(() => {
     if (!enviando) return;
-    return onBacklogCommitPhase((p, f) => {
+    return alCambiarFase((p, f) => {
       if (p === project) setFase(f);
     });
-  }, [enviando, project, onBacklogCommitPhase]);
+  }, [enviando, project, alCambiarFase]);
 
   const datos = vista.estado === 'ok' ? vista.data : null;
   const hayRemoto = !!datos?.remote;
@@ -83,7 +85,7 @@ export function CommitDialog(props: { project: string; onClose: () => void; onFi
     setEnviando(true);
     setFase(null);
     setResultado(null);
-    const r = await commitBacklog(project, { message: mensaje, push: subir, fingerprint: datos.fingerprint });
+    const r = await commitBoard(project, board, { message: mensaje, push: subir, fingerprint: datos.fingerprint });
     setEnviando(false);
     setFase(null);
     setResultado(commitOutcome(r));
@@ -100,7 +102,7 @@ export function CommitDialog(props: { project: string; onClose: () => void; onFi
 
   return (
     <Modal
-      title="Confirmar cambios del backlog"
+      title={`Confirmar cambios del ${board}`}
       width={680}
       onClose={cerrar}
       footer={
@@ -127,7 +129,7 @@ export function CommitDialog(props: { project: string; onClose: () => void; onFi
       }
     >
       <div className="form commit">
-        {vista.estado === 'cargando' && <p className="confirm-text">Leyendo los cambios del backlog…</p>}
+        {vista.estado === 'cargando' && <p className="confirm-text">Leyendo los cambios del {board}…</p>}
         {vista.estado === 'error' && (
           <p className="form-error" role="alert">
             {vista.mensaje}
@@ -154,11 +156,11 @@ export function CommitDialog(props: { project: string; onClose: () => void; onFi
               )}
             </p>
             {datos.files.length === 0 ? (
-              <p className="confirm-text">No hay cambios del backlog sin commit.</p>
+              <p className="confirm-text">No hay cambios del {board} sin commit.</p>
             ) : (
               <div className="field">
                 <span className="field__label">
-                  {datos.files.length === 1 ? '1 archivo' : `${datos.files.length} archivos`} de <code>docs/backlog/</code>
+                  {datos.files.length === 1 ? '1 archivo' : `${datos.files.length} archivos`} de <code>{carpeta}</code>
                 </span>
                 <ul className="commit__files">
                   {datos.files.map((f) => (
@@ -172,7 +174,7 @@ export function CommitDialog(props: { project: string; onClose: () => void; onFi
             <div className="field">
               <label htmlFor={idMensaje}>
                 Mensaje del commit{' '}
-                <span className="field__note">Solo entra docs/backlog/; el resto de cambios del proyecto no se toca.</span>
+                <span className="field__note">Solo entra {carpeta}; el resto de cambios del proyecto no se toca.</span>
               </label>
               <textarea
                 id={idMensaje}

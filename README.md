@@ -325,7 +325,7 @@ sigue «trabajando» mientras Claude espera a tests, subagentes u otras tareas
 en segundo plano, pero no a un servidor de desarrollo ni al monitor que
 Claude Code arma al publicar un artifact),
 terminales en una, dos o cuatro columnas, diálogo para abrir una sesión nueva
-con `bin/agent`, las pantallas Inicio, Backlog, Cambios, Guías, Skills e Historial y una
+con `bin/agent`, las pantallas Inicio, Backlog, Roadmap, Cambios, Guías, Skills e Historial y una
 pantalla de Ajustes con estos apartados:
 
 - **Apariencia**: tema (Carbón, casi negro y neutro, por defecto; Grafito;
@@ -779,14 +779,14 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   ancho por defecto. Cada ancho se recuerda en este navegador (`localStorage`) y
   el área central nunca baja de 360 px. En anchos estrechos, donde el contexto y
   el detalle se superponen, no hay tirador.
-- **Menú Proyectos.** «Proyectos» en la cabecera es un desplegable con Backlog,
-  Cambios, Guías, Skills y MCPs, cinco pantallas independientes: Backlog, Guías, Skills y MCPs abren
+- **Menú Proyectos.** «Proyectos» en la cabecera es un desplegable con Backlog, Roadmap,
+  Cambios, Guías, Skills y MCPs, seis pantallas independientes: Backlog, Roadmap, Guías, Skills y MCPs abren
   el último proyecto usado (o el primero visible) y Cambios, el primero visible
   con cambios (o, si ninguno tiene, el último usado en Cambios o el primero); la pantalla actual
   queda marcada en el menú. Se abre con el clic, con Enter, Espacio o las flechas y, con un ratón,
-  al detenerse sobre el botón (se cierra al salir; en táctil, solo con clic). Las cinco comparten la barra lateral de
+  al detenerse sobre el botón (se cierra al salir; en táctil, solo con clic). Las seis comparten la barra lateral de
   proyectos (con su ancho; al elegir otro proyecto se queda en la misma pantalla)
-  y cada una tiene su propia cabecera y ruta: `#/backlog/<id>[/<elemento>]`,
+  y cada una tiene su propia cabecera y ruta: `#/backlog/<id>[/<elemento>]`, `#/roadmap/<id>[/<tarea>]`,
   `#/cambios/<id>[/main[/<archivo>]|/wt/<worktree>[/<archivo>]]`, `#/guias/<id>[/<guía>]`, `#/skills/<id>[/<skill>]` y `#/mcps/<id>[/<mcp>]`. Los enlaces antiguos
   `#/proyectos/…` y `#/worktrees/…` se redirigen a las nuevas.
 - **Seleccionar y copiar texto.** Arrastra, o haz doble o triple clic: al soltar,
@@ -810,6 +810,8 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   backlog) con su rama, sus sesiones, los recuentos de backlog, por hacer, en
   curso y worktrees, el último registro y los accesos a sus terminales, su
   backlog y una sesión nueva; al lado, las últimas entradas del historial.
+  Si el proyecto tiene roadmap, la tarjeta añade su avance (tareas hechas sobre
+  el total), cuántas tareas te esperan y el acceso a su pantalla Roadmap.
   Solo lee: no mueve, marca ni cierra nada.
 - **Tareas programadas.** En Inicio, entre «Necesita tu atención» y «Tu
   actividad», lista las tareas de tu equipo que pertenecen a un proyecto
@@ -844,6 +846,24 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   segundos y se hace en segundo plano; después solo lee lo nuevo. Las horas
   activas y el proyecto (por el directorio de trabajo) son aproximaciones, y no
   hay coste en dinero.
+- **Roadmap.** La pantalla Roadmap muestra el roadmap de cada proyecto (`docs/roadmap/` del
+  checkout principal) como un plan por fases: una sección por fase con su
+  avance y, dentro, las tareas en orden, cada una con su posición (fase y
+  orden), su estado, quién la hace y a qué tareas espera. Marca la siguiente
+  tarea con la misma regla que sigue el agente (la primera por hacer cuyas
+  dependencias están hechas), distingue las que son tuyas y dice cuántas te
+  esperan; un filtro deja ver todas, las pendientes o solo las tuyas. El
+  detalle enseña el resumen, de qué depende la tarea y qué desbloquea, y
+  permite moverla de estado: en una tarea tuya que esté lista, la acción
+  principal es «Marcar como hecha». Como en Backlog, el panel mueve el archivo
+  con `git mv`, actualiza `status` y `updated` y deja el cambio sin commit;
+  «Confirmar cambios» hace un commit solo de `docs/roadmap/`. «Continuar el
+  roadmap» y «Trabajar en esto» abren Nueva sesión con el prompt ya escrito,
+  sin mover nada, y en un proyecto sin roadmap «Crear el roadmap con un
+  agente» hace lo mismo para que un agente lo proponga. El panel no crea,
+  edita ni reordena tareas, y no ve las que un agente tenga en curso en un
+  worktree hasta que se integran. Una tarea con datos incorrectos (sin fase,
+  orden repetido, dependencia que no existe…) se muestra con un aviso.
 - **Backlog, Cambios, Guías y Skills.** La pantalla Backlog muestra el backlog de cada proyecto (`docs/backlog/` del
   checkout principal) en columnas por estado, con filtros por tipo y prioridad
   y búsqueda. El detalle de un elemento enseña su resumen, su cabecera y el
@@ -1076,8 +1096,8 @@ El roadmap no concede autorizaciones: los commits, OpenSpec, los worktrees y el
 QA se siguen pidiendo como siempre.
 
 Lo que aparece por el camino va al backlog, no al roadmap. La convención
-completa está en [`rules/roadmap.md`](rules/roadmap.md). El panel gráfico
-todavía no lo muestra.
+completa está en [`rules/roadmap.md`](rules/roadmap.md). El panel gráfico lo
+muestra en su pantalla Roadmap.
 
 ## Guías de uso por proyecto
 

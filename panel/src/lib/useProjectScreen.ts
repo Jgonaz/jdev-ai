@@ -6,10 +6,10 @@ import { useSessions } from '../state/SessionsContext.tsx';
 import type { ProjectInfo } from '../types.ts';
 
 /**
- * Lo común a las pantallas de proyecto (Backlog, Cambios, Guías, Skills y MCPs): el
+ * Lo común a las pantallas de proyecto (Backlog, Roadmap, Cambios, Guías, Skills y MCPs): el
  * proyecto mostrado, el recuerdo del último y la corrección de la URL al proyecto
  * mostrado. Solo se recuerda el proyecto que la persona elige. Sin proyecto en la
- * ruta, Backlog y Guías muestran el último usado —compartido entre ellas— o el
+ * ruta, Backlog, Roadmap y Guías muestran el último usado —compartido entre ellas— o el
  * primero visible; Cambios, el primero visible con cambios (`conCambios`, del
  * resumen del servidor), si ninguno tiene, el último usado en Cambios o, si no, el
  * primero. Mientras `conCambios` es null y la ruta no trae proyecto, Cambios no

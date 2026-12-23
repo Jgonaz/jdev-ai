@@ -57,6 +57,8 @@ Transiciones:
 
 - `todo` → `in-progress` al empezar a trabajar en la tarea.
 - `in-progress` → `done` cuando se cumplen sus criterios de hecho.
+- `todo` → `done` solo en una tarea de la persona, cuando ella confirma que
+  está resuelta (se lo dice al agente o la marca como hecha en el panel).
 - `in-progress` → `todo` si se aparca sin terminar; anota en la tarea lo hecho.
 - `todo` o `in-progress` → `discarded` por decisión de la persona, con el
   motivo en la tarea.

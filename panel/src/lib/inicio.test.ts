@@ -11,6 +11,7 @@ import {
   pendingText,
   preferredSession,
   projectCards,
+  roadmapCard,
   relativeText,
   restingChip,
   shiftLine,
@@ -287,6 +288,14 @@ describe('tarjetas de proyecto', () => {
     ]);
     expect(tarjetas[0]!.sessions.map((s) => s.name)).toEqual(['s1']);
     expect(tarjetas[0]!.overview.backlog).toEqual({ backlog: 1, todo: 2, inProgress: 3 });
+  });
+
+  it('el roadmap de una tarjeta: avance y tareas que esperan, o nada sin roadmap', () => {
+    const roadmap = { total: 15, done: 3, waitingForPerson: 2, next: null };
+    expect(roadmapCard({ ...resumen('a', 1), roadmap })).toEqual({ done: 3, total: 15, waiting: '2 tareas te esperan' });
+    expect(roadmapCard({ ...resumen('a', 1), roadmap: { ...roadmap, waitingForPerson: 0 } })?.waiting).toBe('');
+    expect(roadmapCard({ ...resumen('a', 1), roadmap: null })).toBeNull();
+    expect(roadmapCard(resumen('a', 1))).toBeNull();
   });
 
   it('la sesión preferida al abrir las terminales', () => {

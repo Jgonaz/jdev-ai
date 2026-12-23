@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-export type Route = 'inicio' | 'terminales' | 'backlog' | 'cambios' | 'guias' | 'skills' | 'mcps' | 'historial' | 'ajustes';
+export type Route = 'inicio' | 'terminales' | 'backlog' | 'roadmap' | 'cambios' | 'guias' | 'skills' | 'mcps' | 'historial' | 'ajustes';
 
 /** Pantalla que se muestra con la URL sin ruta (ajuste «Pantalla al abrir»). */
 export type StartScreen = 'inicio' | 'terminales';
 
 /** Pantallas de un proyecto, a las que se llega desde el menú «Proyectos». */
-export type ProjectScreen = 'backlog' | 'cambios' | 'guias' | 'skills' | 'mcps';
-export const PROJECT_SCREENS: readonly ProjectScreen[] = ['backlog', 'cambios', 'guias', 'skills', 'mcps'];
+export type ProjectScreen = 'backlog' | 'roadmap' | 'cambios' | 'guias' | 'skills' | 'mcps';
+export const PROJECT_SCREENS: readonly ProjectScreen[] = ['backlog', 'roadmap', 'cambios', 'guias', 'skills', 'mcps'];
 
 /**
  * Identificador reservado de la entrada «Usuario» de las pantallas Skills y MCPs
@@ -25,12 +25,12 @@ export const isProjectScreen = (r: Route | string | null | undefined): r is Proj
 export type ResolvedRoute = {
   route: Route;
   /**
-   * Proyecto de las rutas por proyecto (`#/backlog/<id>`, `#/cambios/<id>`,
+   * Proyecto de las rutas por proyecto (`#/backlog/<id>`, `#/roadmap/<id>`, `#/cambios/<id>`,
    * `#/guias/<id>`, `#/skills/<id>`, `#/mcps/<id>`) y del historial (`#/historial/<id>/<archivo>`).
    */
   project: string | null;
   /**
-   * Elemento del backlog de `#/backlog/<id>/<itemId>`, nombre de la skill de
+   * Elemento del backlog de `#/backlog/<id>/<itemId>`, tarea de `#/roadmap/<id>/<tarea>`, nombre de la skill de
    * `#/skills/<id>/<nombre>`, nombre del MCP de `#/mcps/<id>/<nombre>`, ruta de la guía de
    * `#/guias/<id>/<ruta>`, lugar de `#/cambios/<id>/(main[/<archivo>]|wt/<worktree>[/<archivo>])`
    * (ver `parseCambiosItem`) o archivo de la entrada de `#/historial/<id>/<archivo>`.
@@ -68,6 +68,8 @@ const NOMBRES_ANTIGUOS: Record<string, ProjectScreen> = { worktrees: 'cambios', 
 
 // Formato de los identificadores del backlog (el mismo que ITEM_ID_RE de server/backlog.ts).
 const ITEM_ID = /^BL-[0-9]{8}-[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Y el de las tareas del roadmap (el mismo que TASK_ID_RE de server/roadmap.ts).
+const TASK_ID = /^RM-[0-9]{8}-[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function resolveRoute(hash: string, start: StartScreen = 'inicio'): ResolvedRoute {
   const clave = hash.replace(/^#\/?/, '');
@@ -75,14 +77,15 @@ export function resolveRoute(hash: string, start: StartScreen = 'inicio'): Resol
   if (clave === '') return { ...base, route: start, implicit: true };
   if (clave === 'ajustes' || clave === 'terminales' || clave === 'inicio') return { ...base, route: clave };
   const partes = clave.split('/');
-  if (partes[0] === 'backlog' && partes.length <= 3) {
+  if ((partes[0] === 'backlog' || partes[0] === 'roadmap') && partes.length <= 3) {
+    const route = partes[0];
     const project = decodificar(partes[1]);
     const item = decodificar(partes[2]);
-    // Un elemento con formato imposible se quita de la URL sin preguntar al servidor.
-    if (partes[2] !== undefined && (item === null || !ITEM_ID.test(item))) {
-      return { ...base, route: 'backlog', project, redirect: projectHref('backlog', project, null) };
+    // Un elemento o una tarea con formato imposible se quita de la URL sin preguntar al servidor.
+    if (partes[2] !== undefined && (item === null || !(route === 'backlog' ? ITEM_ID : TASK_ID).test(item))) {
+      return { ...base, route, project, redirect: projectHref(route, project, null) };
     }
-    return { ...base, route: 'backlog', project, item };
+    return { ...base, route, project, item };
   }
   // Cambios y Guías: el elemento (`main/<archivo>`, `wt/<worktree>/<archivo>`, la guía) puede tener subcarpetas, así que ocupa el resto de la URL.
   if (partes[0] === 'cambios') {
@@ -147,11 +150,11 @@ export function routeHref(ruta: Route): string {
 }
 
 /**
- * Ruta de una pantalla de proyecto: `#/backlog[/<id>[/<itemId>]]`,
+ * Ruta de una pantalla de proyecto: `#/backlog[/<id>[/<itemId>]]`, `#/roadmap[/<id>[/<tarea>]]`,
  * `#/cambios[/<id>[/<lugar>]]` (el elemento es `cambiosItem(lugar, archivo)`) o
  * `#/guias[/<id>[/<ruta de la guía>]]`, `#/skills[/<id>[/<nombre>]]` o `#/mcps[/<id>[/<nombre>]]`. Sin proyecto, la pantalla elige el último
  * usado, o el primero visible (Cambios, el primero con cambios). El elemento de
- * Cambios y Guías conserva sus `/` y codifica cada tramo; el del Backlog y el de
+ * Cambios y Guías conserva sus `/` y codifica cada tramo; el del Backlog, el del Roadmap y el de
  * Skills y MCPs (un nombre) se codifica entero.
  */
 export function projectHref(pantalla: ProjectScreen, proyecto?: string | null, item?: string | null): string {
@@ -159,7 +162,7 @@ export function projectHref(pantalla: ProjectScreen, proyecto?: string | null, i
   if (!proyecto) return raiz;
   const p = `${raiz}/${encodeURIComponent(proyecto)}`;
   if (!item) return p;
-  return pantalla === 'backlog' || pantalla === 'skills' || pantalla === 'mcps' ? `${p}/${encodeURIComponent(item)}` : `${p}/${item.split('/').map(encodeURIComponent).join('/')}`;
+  return pantalla === 'backlog' || pantalla === 'roadmap' || pantalla === 'skills' || pantalla === 'mcps' ? `${p}/${encodeURIComponent(item)}` : `${p}/${item.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 /** Dónde se miran los cambios: el checkout principal o un worktree por nombre. */

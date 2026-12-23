@@ -11,6 +11,9 @@ import { startServer } from './main.ts';
 import type { RunningServer } from './main.ts';
 import { buildOverview, compareActivity, entryTime, firstName } from './overview.ts';
 import { listProjects } from './projects.ts';
+import { RoadmapStore } from './roadmap.ts';
+import { taskSource } from './roadmap-fixtures.ts';
+import type { TaskOptions } from './roadmap-fixtures.ts';
 import { killServer, tmuxConfig } from './tmux.ts';
 import type { TmuxConfig } from './tmux.ts';
 
@@ -228,5 +231,53 @@ describe('buildOverview y GET /api/overview', () => {
     const otra = (await (await fetch(`${base}/api/overview`, { headers: auth })).json()) as { projects: { id: string }[]; history: unknown };
     expect(otra.projects[0]!.id).toBe('oculto');
     expect(otra.history).toEqual({ openPending: 3, entriesWithPending: 2 });
+  });
+});
+
+describe('avance del roadmap en el resumen', () => {
+  let tmp: string;
+  let harness: string;
+
+  function tarea(estado: string, slug: string, opts: TaskOptions = {}): string {
+    const id = `RM-20261222-2110-${slug}`;
+    const dir = join(harness, 'projects', 'con', 'docs', 'roadmap', estado);
+    mkdirSync(dir, { recursive: true });
+    const ruta = join(dir, `${id}.md`);
+    writeFileSync(ruta, taskSource(id, estado, opts));
+    return ruta;
+  }
+
+  beforeAll(() => {
+    tmp = mkdtempSync(join(tmpdir(), 'jdev-overview-rm-'));
+    harness = join(tmp, 'harness');
+    for (const p of ['con', 'sin']) execFileSync('git', ['init', '-q', '-b', 'main', join(harness, 'projects', p)]);
+  });
+  afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+  const resumen = async () => {
+    const todos = await listProjects(harness);
+    const input = { projects: todos, allProjects: todos, sessions: [], backlog: new BacklogStore(), history: new HistoryStore(), gitName: null };
+    const r = await buildOverview({ ...input, roadmap: new RoadmapStore() });
+    return Object.fromEntries(r.projects.map((p) => [p.id, p]));
+  };
+
+  it('recuentos, siguiente y actividad; null sin docs/roadmap', async () => {
+    tarea('done', 'a');
+    tarea('todo', 'b', { order: 20, owner: 'persona' });
+    tarea('todo', 'c', { order: 30, owner: 'persona' });
+    tarea('discarded', 'd', { order: 40 });
+    const reciente = tarea('todo', 'e', { order: 50 });
+    const futuro = new Date(2027, 5, 1, 9, 0).getTime();
+    utimesSync(reciente, futuro / 1000, futuro / 1000);
+
+    const r = await resumen();
+    expect(r.con!.roadmap).toEqual({
+      total: 4,
+      done: 1,
+      waitingForPerson: 2,
+      next: { id: 'RM-20261222-2110-b', title: 'Tarea b', position: '1.20' },
+    });
+    expect(r.con!.lastActivity).toBe(futuro);
+    expect(r.sin!.roadmap).toBeNull();
   });
 });

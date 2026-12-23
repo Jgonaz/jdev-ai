@@ -14,6 +14,7 @@ import { useShortcuts } from './lib/useShortcuts.ts';
 import { BacklogScreen } from './screens/BacklogScreen.tsx';
 import { GuiasScreen } from './screens/GuiasScreen.tsx';
 import { McpsScreen } from './screens/McpsScreen.tsx';
+import { RoadmapScreen } from './screens/RoadmapScreen.tsx';
 import { SkillsScreen } from './screens/SkillsScreen.tsx';
 import { HistorialScreen } from './screens/HistorialScreen.tsx';
 import { InicioScreen } from './screens/InicioScreen.tsx';
@@ -152,6 +153,7 @@ function Shell() {
       <TerminalesScreen hidden={pendiente || ruta !== 'terminales'} />
       {!pendiente && ruta === 'inicio' && <InicioScreen onGoToTerminal={irATerminales} />}
       {ruta === 'backlog' && <BacklogScreen project={proyecto} item={elemento} onGoToTerminal={irATerminales} onReplaceHash={reemplazar} />}
+      {ruta === 'roadmap' && <RoadmapScreen project={proyecto} item={elemento} onReplaceHash={reemplazar} />}
       {ruta === 'cambios' && <CambiosScreen project={proyecto} item={elemento} onGoToTerminal={irATerminales} onReplaceHash={reemplazar} />}
       {ruta === 'guias' && <GuiasScreen project={proyecto} item={elemento} onReplaceHash={reemplazar} />}
       {ruta === 'mcps' && <McpsScreen project={proyecto} item={elemento} onReplaceHash={reemplazar} />}

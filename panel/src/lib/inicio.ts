@@ -1,5 +1,6 @@
 import type { HistoryState, OverviewProject, ProjectInfo, SessionInfo } from '../types.ts';
 import { entryDay, entryTime, stateText } from './history.ts';
+import { waitingLabel } from './roadmap.ts';
 import { isShell, visualState } from './sessions.ts';
 import { formatRelative, greeting, shiftOf } from './time.ts';
 
@@ -158,6 +159,12 @@ export function projectCards(
     tarjetas.push({ project, overview, sessions: propias, lastActivity });
   }
   return tarjetas.sort((a, b) => b.lastActivity - a.lastActivity || a.project.name.localeCompare(b.project.name));
+}
+
+/** Lo que la tarjeta muestra del roadmap (avance y aviso de espera); null si el proyecto no tiene. */
+export function roadmapCard(o: Pick<OverviewProject, 'roadmap'>): { done: number; total: number; waiting: string } | null {
+  const r = o.roadmap;
+  return r ? { done: r.done, total: r.total, waiting: waitingLabel(r.waitingForPerson) } : null;
 }
 
 /** «Título · en curso» del último registro; sin estado si no lo tiene. */

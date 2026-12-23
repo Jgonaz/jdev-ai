@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { USER_PROJECT, cambiosItem, canonicalProjectHref, historyHref, isProjectScreen, isUserEntry, parseCambiosItem, parseRoute, projectHref, resolveRoute, routeHref } from './route.ts';
+import { PROJECT_SCREENS, USER_PROJECT, cambiosItem, canonicalProjectHref, historyHref, isProjectScreen, isUserEntry, parseCambiosItem, parseRoute, projectHref, resolveRoute, routeHref } from './route.ts';
 
 const base = { project: null, item: null, implicit: false, normalize: false, redirect: null };
 
@@ -35,6 +35,27 @@ describe('resolveRoute', () => {
       expect(resolveRoute(h), h).toEqual({ ...base, route: 'backlog', project: 'balanz.io', redirect: '#/backlog/balanz.io' });
     }
     expect(resolveRoute('#/backlog/a/b/c')).toEqual({ ...base, route: 'inicio', implicit: true, normalize: true });
+  });
+
+  it('reconoce Roadmap con proyecto y tarea opcionales', () => {
+    const tarea = 'RM-20261222-2110-decidir-modelo';
+    expect(resolveRoute('#/roadmap')).toEqual({ ...base, route: 'roadmap' });
+    expect(resolveRoute('#/roadmap/a%20b')).toEqual({ ...base, route: 'roadmap', project: 'a b' });
+    expect(resolveRoute(`#/roadmap/balanz.io/${tarea}`)).toEqual({ ...base, route: 'roadmap', project: 'balanz.io', item: tarea });
+    // Un identificador imposible (también uno del backlog) o mal codificado se quita de la URL.
+    for (const h of ['#/roadmap/balanz.io/nope', '#/roadmap/balanz.io/BL-20261024-1145-a', '#/roadmap/balanz.io/RM-1', '#/roadmap/balanz.io/%E0%A4%A']) {
+      expect(resolveRoute(h), h).toEqual({ ...base, route: 'roadmap', project: 'balanz.io', redirect: '#/roadmap/balanz.io' });
+    }
+    expect(resolveRoute('#/roadmap/a/b/c')).toEqual({ ...base, route: 'inicio', implicit: true, normalize: true });
+    expect(parseRoute('#/roadmap/x')).toBe('roadmap');
+    expect(projectHref('roadmap', 'a b', tarea)).toBe(`#/roadmap/a%20b/${tarea}`);
+    expect(projectHref('roadmap', null, tarea)).toBe('#/roadmap');
+    expect(canonicalProjectHref('roadmap', { project: null, item: null }, 'a')).toBe('#/roadmap/a');
+    expect(canonicalProjectHref('roadmap', { project: 'a', item: tarea }, 'a', false)).toBe('#/roadmap/a');
+    expect(isUserEntry('roadmap', USER_PROJECT)).toBe(false);
+    expect(isProjectScreen('roadmap')).toBe(true);
+    // Las seis pantallas del menú «Proyectos», en su orden.
+    expect(PROJECT_SCREENS).toEqual(['backlog', 'roadmap', 'cambios', 'guias', 'skills', 'mcps']);
   });
 
   it('reconoce Cambios con proyecto, lugar y archivo opcionales (el archivo puede tener subcarpetas)', () => {

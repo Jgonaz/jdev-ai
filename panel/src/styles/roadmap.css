@@ -1,0 +1,367 @@
+/* ---------- Pantalla Roadmap: plan por fases (PlanPorFases, PlanDetalle y PlanVacio) ---------- */
+
+/* Acción principal en el color de enlace; la tinta es el fondo del tema, que
+   contrasta con él en los seis (--mono-ink no llega en Papel). */
+.btn.rm-primary,
+.rm-tag.rm-tag--next {
+  border-color: var(--link);
+  background: var(--link);
+  color: var(--bg);
+  font-weight: 600;
+}
+.btn.rm-primary:hover:not(:disabled) {
+  border-color: var(--link-hover);
+  background: var(--link-hover);
+}
+.rm-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+/* Franja de resumen */
+.rm-summary {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--line-card);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+}
+.rm-summary__phase {
+  font-size: var(--text-md);
+  color: var(--fg-soft);
+}
+.rm-summary__tags {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.rm-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.rm-progress__bar {
+  display: block;
+  width: 120px;
+  height: 6px;
+  border-radius: 999px;
+  /* Hueco con borde: con --line-strong de fondo, la barra vacía parecía llena en Contraste y Papel. */
+  background: var(--bg-surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  overflow: hidden;
+}
+.rm-progress--wide .rm-progress__bar {
+  width: 180px;
+}
+.rm-progress__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--working-text);
+}
+.rm-progress__text {
+  font-family: var(--font-term);
+  font-size: calc(11.5px * var(--u));
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+/* Marcas */
+.rm-tag {
+  padding: 1px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: calc(11.5px * var(--u));
+  white-space: nowrap;
+  color: var(--fg-soft);
+}
+.rm-tag--agente {
+  background: var(--bg-surface);
+}
+.rm-tag--persona {
+  border-color: var(--waiting-line);
+  background: var(--waiting-bg);
+  color: var(--waiting-text);
+}
+.rm-tag--working {
+  border-color: var(--working-line);
+  background: var(--working-bg);
+  color: var(--working-text);
+}
+.rm-tag--coarse {
+  border-style: dashed;
+  color: var(--fg-muted);
+}
+
+/* Filtro segmentado */
+.rm-seg {
+  display: inline-flex;
+  align-self: flex-start;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-seg);
+}
+.rm-seg__btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: var(--text-sm2);
+  font-weight: 500;
+}
+.rm-seg__btn:hover {
+  color: var(--fg);
+}
+.rm-seg__btn[aria-checked='true'] {
+  background: var(--bg-seg-on);
+  color: var(--fg);
+}
+
+/* Fases y filas */
+.rm-plan {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rm-phase {
+  border: 1px solid var(--line-card);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  overflow: hidden;
+}
+.rm-phase__head {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+}
+.rm-phase__head > .rm-progress {
+  margin-left: auto;
+}
+.rm-phase__title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-sm2);
+  font-weight: 600;
+}
+.rm-phase__none {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.rm-discarded > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.rm-discarded > summary::-webkit-details-marker {
+  display: none;
+}
+.rm-discarded > summary::before {
+  content: '▸';
+  margin-right: -6px;
+}
+.rm-discarded[open] > summary::before {
+  content: '▾';
+}
+.rm-discarded > summary:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.rm-rows > li {
+  border-top: 1px solid var(--line);
+}
+.rm-row {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding: 6px 14px;
+  color: var(--fg);
+}
+.rm-row:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg-raised) 55%, var(--bg-card));
+}
+/* La sección recorta lo que sobresale: el anillo va por dentro. */
+.rm-row:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+/* Las que esperan a otra van atenuadas con un color de texto, no con opacidad. */
+.rm-row--waiting,
+.rm-row--waiting:hover,
+.rm-row--discarded,
+.rm-row--discarded:hover {
+  color: var(--fg-muted);
+}
+.rm-row--next,
+.rm-row--next:hover {
+  background: color-mix(in srgb, var(--link) 9%, var(--bg-card));
+}
+.rm-row--next .rm-row__title {
+  font-weight: 600;
+}
+.rm-row--selected,
+.rm-row--selected:hover {
+  box-shadow: inset 3px 0 0 var(--link);
+}
+.rm-row--selected:not(.rm-row--next) {
+  background: var(--bg-surface);
+}
+.rm-row__pos {
+  min-width: 3.2em;
+  font-family: var(--font-term);
+  font-size: calc(11.5px * var(--u));
+  color: var(--fg-soft);
+  white-space: nowrap;
+}
+.rm-row--waiting .rm-row__pos,
+.rm-row--discarded .rm-row__pos {
+  color: var(--fg-faint);
+}
+.rm-row__title {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: calc(13.5px * var(--u));
+  overflow-wrap: anywhere;
+}
+.rm-row__state {
+  flex: 0 0 150px;
+  margin-left: auto;
+  font-size: var(--text-sm);
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: var(--fg-muted);
+}
+.rm-row--done .rm-row__state,
+.rm-row--in-progress .rm-row__state {
+  color: var(--working-text);
+}
+.rm-row__state--yours {
+  color: var(--waiting-text);
+}
+.rm-row__warn {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-left: 28px;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--waiting-text);
+}
+.rm-row__warn svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Iconos de estado */
+.rm-ico {
+  flex: none;
+  stroke: var(--fg-soft);
+}
+.rm-ico--done {
+  stroke: var(--working-text);
+}
+.rm-ico--done circle {
+  fill: var(--working-bg);
+}
+.rm-ico--in-progress {
+  stroke: var(--working-text);
+}
+.rm-ico .rm-ico__dot {
+  fill: var(--working-text);
+  stroke: none;
+}
+.rm-ico--waiting {
+  stroke: var(--line-strong);
+}
+.rm-ico--discarded {
+  stroke: var(--fg-faint);
+}
+
+/* Estado vacío */
+.rm-empty {
+  align-self: center;
+  align-items: center;
+  max-width: 520px;
+  margin-top: 64px;
+  gap: 14px;
+  padding: 36px 32px;
+}
+.rm-empty .pempty__text {
+  color: var(--fg-soft);
+}
+.rm-empty__note {
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.rm-empty .btn {
+  height: auto;
+  min-height: 40px;
+  white-space: normal;
+}
+
+/* Detalle: dependencias y acciones */
+.rm-deps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rm-dep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: var(--text-sm2);
+  color: var(--fg-soft);
+}
+a.rm-dep:hover {
+  color: var(--fg);
+}
+a.rm-dep:hover .rm-dep__title {
+  text-decoration: underline;
+}
+.rm-dep--missing {
+  color: var(--waiting-text);
+}
+.rm-dep svg {
+  flex: none;
+}
+.rm-dep__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rm-done {
+  flex: 1 0 100%;
+}
+.rm-work,
+.rm-move {
+  flex: 1;
+}
+.rm-move > .btn {
+  width: 100%;
+}
+
+/* En anchos estrechos el estado no reserva su columna. */
+@media (max-width: 859.98px) {
+  .rm-row__state {
+    flex-basis: auto;
+  }
+}

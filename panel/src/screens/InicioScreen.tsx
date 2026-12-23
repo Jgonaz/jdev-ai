@@ -5,6 +5,7 @@ import { ActivitySection } from '../components/inicio/ActivitySection.tsx';
 import { JobsSection } from '../components/inicio/JobsSection.tsx';
 import { TerminateDialog } from '../components/terminales/TerminateDialog.tsx';
 import { Monogram } from '../components/Monogram.tsx';
+import { ProgressBar } from '../components/proyectos/RoadmapPlan.tsx';
 import { StatusLight } from '../components/StatusLight.tsx';
 import { doneLine } from '../lib/done.ts';
 import { rememberHistoryFilters, stateClass, stateText } from '../lib/history.ts';
@@ -21,6 +22,7 @@ import {
   projectCards,
   relativeText,
   restingChip,
+  roadmapCard,
   shiftLine,
   stateCounts,
   summaryLine,
@@ -41,11 +43,11 @@ const RELOAD_DEBOUNCE_MS = 400;
 
 /**
  * Resumen de GET /api/overview. Se vuelve a pedir (con debounce) con los avisos
- * de backlog e historial, cuando cambian las sesiones del panel o la
+ * de backlog, roadmap e historial, cuando cambian las sesiones del panel o la
  * visibilidad de los proyectos (ya guardada), y al volver a la ventana.
  */
 function useOverview(): { overview: Overview | null; error: string | null } {
-  const { onBacklogChange, onHistoryChange, sessions, connected } = useSessions();
+  const { onBacklogChange, onRoadmapChange, onHistoryChange, sessions, connected } = useSessions();
   const { settings, saveState } = useSettings();
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +88,7 @@ function useOverview(): { overview: Overview | null; error: string | null } {
     };
   }, [cargar]);
   useEffect(() => {
-    const bajas = [onBacklogChange(programar), onHistoryChange(programar)];
+    const bajas = [onBacklogChange(programar), onRoadmapChange(programar), onHistoryChange(programar)];
     const alVolver = () => {
       if (document.visibilityState === 'visible') programar();
     };
@@ -97,7 +99,7 @@ function useOverview(): { overview: Overview | null; error: string | null } {
       window.removeEventListener('focus', alVolver);
       document.removeEventListener('visibilitychange', alVolver);
     };
-  }, [onBacklogChange, onHistoryChange, programar]);
+  }, [onBacklogChange, onRoadmapChange, onHistoryChange, programar]);
 
   // Una sesión nueva puede traer un worktree nuevo.
   const claveSesiones = sessionNamesKey(sessions);
@@ -223,6 +225,7 @@ function ProjectCardView({ card, ahora, acciones }: { card: ProjectCard; ahora: 
     [o.backlog.inProgress, 'en curso'],
     [o.worktrees, o.worktrees === 1 ? 'worktree' : 'worktrees'],
   ] as const;
+  const roadmap = roadmapCard(o);
   const idTitulo = `pcard-${p.id}`;
   return (
     <article className="pcard" style={{ '--pcard-color': p.color } as React.CSSProperties} aria-labelledby={idTitulo}>
@@ -263,6 +266,15 @@ function ProjectCardView({ card, ahora, acciones }: { card: ProjectCard; ahora: 
           </div>
         ))}
       </dl>
+      {roadmap && (
+        <a className="pcard__roadmap" href={projectHref('roadmap', p.id)} title={`Abrir el roadmap de ${p.name}`}>
+          <span className="pcard__last-label">
+            Roadmap<span className="sr-only"> de {p.name}:</span>
+          </span>
+          <ProgressBar progress={roadmap} />
+          {roadmap.waiting && <span className="rm-tag rm-tag--persona">{roadmap.waiting}</span>}
+        </a>
+      )}
       <div className="pcard__last">
         <span className="pcard__last-label">Último registro</span>
         {o.lastEntry ? (

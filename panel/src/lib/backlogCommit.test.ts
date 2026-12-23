@@ -29,6 +29,8 @@ describe('diálogo «Confirmar cambios»', () => {
     expect(fileChangeLabel({ status: 'moved', path: `docs/backlog/todo/${a}`, from: 'docs/backlog/todo/viejo.md' })).toBe(
       'renombrado desde docs/backlog/todo/viejo.md',
     );
+    const t = 'RM-20261222-2110-a.md';
+    expect(fileChangeLabel({ status: 'moved', path: `docs/roadmap/done/${t}`, from: `docs/roadmap/todo/${t}` })).toBe('movido desde todo a done');
     expect(fileChangeLabel({ status: 'modified', path: 'x' })).toBe('modificado');
     expect(fileChangeLabel({ status: 'added', path: 'x' })).toBe('añadido');
     expect(fileChangeLabel({ status: 'deleted', path: 'x' })).toBe('eliminado');

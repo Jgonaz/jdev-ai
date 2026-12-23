@@ -2,7 +2,7 @@ import type { CommitResponse } from '../api.ts';
 import type { CommitFile, CommitPhase, CommitPreview } from '../types.ts';
 import { safeStorage } from './workspace.ts';
 
-// Lógica pura del diálogo «Confirmar cambios» del backlog.
+// Lógica pura del diálogo «Confirmar cambios», común al backlog y al roadmap.
 
 const PUSH_KEY = 'jdev-panel:proyectos:push';
 
@@ -23,7 +23,7 @@ export function savePushPreference(push: boolean, storage: Pick<Storage, 'setIte
   }
 }
 
-const stateOf = (ruta: string) => /^docs\/backlog\/([^/]+)\/[^/]+$/.exec(ruta)?.[1] ?? null;
+const stateOf = (ruta: string) => /^docs\/(?:backlog|roadmap)\/([^/]+)\/[^/]+$/.exec(ruta)?.[1] ?? null;
 
 /** Qué le pasa a un archivo, para la lista del diálogo. */
 export function fileChangeLabel(f: CommitFile): string {

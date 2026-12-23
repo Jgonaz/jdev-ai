@@ -39,6 +39,10 @@ type SessionsValue = {
   onHistoryChange: (cb: (project: string) => void) => () => void;
   /** Suscribe a las fases `{type:'backlog-commit', project, phase}` del commit del backlog; devuelve la baja. */
   onBacklogCommitPhase: (cb: (project: string, phase: CommitPhase) => void) => () => void;
+  /** Suscribe a los avisos `{type:'roadmap', project}` de /ws/events; devuelve la baja. */
+  onRoadmapChange: (cb: (project: string) => void) => () => void;
+  /** Suscribe a las fases `{type:'roadmap-commit', project, phase}` del commit del roadmap; devuelve la baja. */
+  onRoadmapCommitPhase: (cb: (project: string, phase: CommitPhase) => void) => () => void;
 };
 
 const Ctx = createContext<SessionsValue | null>(null);
@@ -81,6 +85,22 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
     commitListeners.current.add(cb);
     return () => {
       commitListeners.current.delete(cb);
+    };
+  }, []);
+
+  const roadmapListeners = useRef(new Set<(project: string) => void>());
+  const onRoadmapChange = useCallback((cb: (project: string) => void) => {
+    roadmapListeners.current.add(cb);
+    return () => {
+      roadmapListeners.current.delete(cb);
+    };
+  }, []);
+
+  const roadmapCommitListeners = useRef(new Set<(project: string, phase: CommitPhase) => void>());
+  const onRoadmapCommitPhase = useCallback((cb: (project: string, phase: CommitPhase) => void) => {
+    roadmapCommitListeners.current.add(cb);
+    return () => {
+      roadmapCommitListeners.current.delete(cb);
     };
   }, []);
 
@@ -161,17 +181,20 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
           } else if (msg.type === 'backlog' && typeof msg.project === 'string') {
             const proyecto = msg.project;
             for (const cb of backlogListeners.current) cb(proyecto);
+          } else if (msg.type === 'roadmap' && typeof msg.project === 'string') {
+            const proyecto = msg.project;
+            for (const cb of roadmapListeners.current) cb(proyecto);
           } else if (msg.type === 'history' && typeof msg.project === 'string') {
             const proyecto = msg.project;
             for (const cb of historyListeners.current) cb(proyecto);
           } else if (
-            msg.type === 'backlog-commit' &&
+            (msg.type === 'backlog-commit' || msg.type === 'roadmap-commit') &&
             typeof msg.project === 'string' &&
             (msg.phase === 'commit' || msg.phase === 'push' || msg.phase === 'done' || msg.phase === 'error')
           ) {
             const proyecto = msg.project;
             const fase = msg.phase;
-            for (const cb of commitListeners.current) cb(proyecto, fase);
+            for (const cb of (msg.type === 'roadmap-commit' ? roadmapCommitListeners : commitListeners).current) cb(proyecto, fase);
           }
         } catch {
           // Mensaje ilegible: se ignora.
@@ -265,8 +288,8 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const valor = useMemo<SessionsValue>(
-    () => ({ sessions, projects, tmuxSocket, home, loaded, connected, error, account, upsert, reloadProjects, recent, reloadRecent, setArchived, deleteArchived, setDone, onBacklogChange, onHistoryChange, onBacklogCommitPhase }),
-    [sessions, projects, tmuxSocket, home, loaded, connected, error, account, upsert, reloadProjects, recent, reloadRecent, setArchived, deleteArchived, setDone, onBacklogChange, onHistoryChange, onBacklogCommitPhase],
+    () => ({ sessions, projects, tmuxSocket, home, loaded, connected, error, account, upsert, reloadProjects, recent, reloadRecent, setArchived, deleteArchived, setDone, onBacklogChange, onHistoryChange, onBacklogCommitPhase, onRoadmapChange, onRoadmapCommitPhase }),
+    [sessions, projects, tmuxSocket, home, loaded, connected, error, account, upsert, reloadProjects, recent, reloadRecent, setArchived, deleteArchived, setDone, onBacklogChange, onHistoryChange, onBacklogCommitPhase, onRoadmapChange, onRoadmapCommitPhase],
   );
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }
