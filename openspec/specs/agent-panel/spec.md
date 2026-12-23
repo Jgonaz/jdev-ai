@@ -165,6 +165,11 @@ El panel SHALL permitir ver una terminal, dos en columnas o cuatro en cuadrícul
 - **WHEN** la persona pasa de una a dos columnas
 - **THEN** se muestran dos terminales y cada sesión se redimensiona a su nuevo tamaño
 
+#### Scenario: Pestañas de varios proyectos
+
+- **WHEN** hay abiertas pestañas de sesiones de proyectos distintos
+- **THEN** cada una muestra el monograma y el color de su proyecto, como en la barra lateral, y su nombre en el tooltip
+
 ### Requirement: Reabrir la última pestaña cerrada
 
 En el programa de escritorio, `Ctrl+Mayús+T` SHALL reabrir la última pestaña de sesión que la persona cerró. Si la sesión sigue viva en segundo plano, SHALL abrir su pestaña sin preguntar. Si la sesión se terminó y era una conversación de Claude, SHALL mostrar un diálogo que avisa de que se retomará antes de crear la sesión nueva. Las pestañas que ya vuelven a estar abiertas o que no se pueden recuperar (una terminal sin agente o un agente sin conversación terminados) SHALL saltarse. El panel SHALL recordar las 20 últimas pestañas cerradas también al recargar.

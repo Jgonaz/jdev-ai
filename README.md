@@ -746,7 +746,9 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   configuración es de `panel/tmux.conf` y tmux solo la lee al arrancar su servidor:
   para aplicarla a uno ya en marcha, ejecuta `tmux -L jdev source-file panel/tmux.conf`
   (cambia `jdev` por tu socket si lo has cambiado con `JDEV_PANEL_TMUX_SOCKET`).
-- **Pestañas.** Cada pestaña de terminal lleva una «x» (siempre en la activa;
+- **Pestañas.** Cada pestaña empieza con el monograma y el color de su proyecto,
+  los mismos de la barra lateral (se cambian en Ajustes → Proyectos); el nombre
+  completo sale al pasar el ratón. Lleva una «x» (siempre en la activa;
   en las demás, al pasar el ratón o al enfocarlas) y el clic central también la
   cierra: solo quita la terminal del panel, la sesión sigue viva en tmux y en la
   barra lateral. Si la sesión está marcada como hecha, la «x», el clic central,

@@ -284,8 +284,9 @@
   display: flex;
   /* Las pestañas se encogen (con el título truncado) antes de desbordar. */
   flex: 0 1 auto;
-  min-width: 112px;
-  max-width: 260px;
+  /* Con el mínimo aún caben el monograma, el icono, unas letras del título y la luz. */
+  min-width: 142px;
+  max-width: 290px;
   border-radius: 9px;
 }
 /* La pestaña activa va rellena; las visibles en pantalla sin ser la activa, con un relleno más suave. */

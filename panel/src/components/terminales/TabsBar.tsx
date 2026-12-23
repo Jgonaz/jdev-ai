@@ -12,6 +12,7 @@ import { isFollowKey, parseFollowKey } from '../../lib/follow.ts';
 import { useFollowEntry } from '../../lib/useFollow.ts';
 import { IconClose, IconEye, IconLayout1, IconLayout2, IconLayout4, IconShell, IconSidePanel } from '../Icons.tsx';
 import { AgentIcon } from '../AgentIcon.tsx';
+import { Monogram } from '../Monogram.tsx';
 import { StatusLight } from '../StatusLight.tsx';
 import { useSessionMenu } from './SessionMenu.tsx';
 
@@ -24,12 +25,15 @@ const LAYOUTS: { layout: Layout; label: string; Icon: typeof IconLayout1 }[] = [
 /** Pestaña de seguimiento de un subagente o una shell: solo lectura, sin luz de estado de sesión. */
 function FollowTab({ clave, activa, enPantalla, onClose }: { clave: string; activa: boolean; enPantalla: boolean; onClose: () => void }) {
   const objetivo = parseFollowKey(clave);
-  const { sessions } = useSessions();
+  const { sessions, projects } = useSessions();
   const { activate } = useWorkspace();
   const guardado = useFollowEntry(clave);
   if (!objetivo) return null;
   const esAgente = objetivo.kind === 'agent';
-  const actividad = sessions.find((s) => s.name === objetivo.session)?.activity;
+  const sesion = sessions.find((s) => s.name === objetivo.session);
+  const actividad = sesion?.activity;
+  // Si la sesión que lo lanzó ya no está, no se sabe su proyecto y la pestaña va sin monograma.
+  const proyecto = sesion && (projects.find((p) => p.id === sesion.project) ?? fallbackProject(sesion.project));
   const tipo = guardado?.meta?.agentType || actividad?.subagents.find((a) => a.id === objetivo.id)?.type || 'subagente';
   const nombre = esAgente
     ? (guardado?.meta?.description ?? '')
@@ -57,8 +61,9 @@ function FollowTab({ clave, activa, enPantalla, onClose }: { clave: string; acti
         tabIndex={activa ? 0 : -1}
         className={`tab tab--follow${enPantalla ? ' tab--visible' : ''}`}
         onClick={() => activate(clave)}
-        title={`Seguimiento (solo lectura): ${completo}`}
+        title={`Seguimiento (solo lectura): ${completo}${proyecto ? ` · ${proyecto.name}` : ''}`}
       >
+        {proyecto && <Monogram project={proyecto} />}
         <span className="tab__eye">{esAgente ? <IconEye size={14} /> : <IconShell size={14} />}</span>
         {esAgente ? (
           <>
@@ -221,6 +226,7 @@ export function TabsBar() {
                 }}
                 title={`${s.title} · ${proyecto.name}`}
               >
+                <Monogram project={proyecto} />
                 <AgentIcon agent={s.agent} />
                 <span className="tab__title">{s.title}</span>
                 {/* La terminal sin agente ya lo dice con su icono: no necesita luz de estado. */}
