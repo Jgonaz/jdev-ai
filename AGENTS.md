@@ -31,6 +31,12 @@
   `metadata.author: <proyecto>`: el panel la distingue así de las de terceros.
 - Explica el porqué de las decisiones y señala los riesgos, efectos secundarios
   y edge cases relevantes. Comenta solo la intención de la lógica no obvia.
+- Si los contenedores locales (por ejemplo, Supabase) dejan de responder aunque
+  Docker los dé por sanos, avisa a la persona de que puede que la distro
+  `Ubuntu` de WSL esté en marcha y debería pararla: su Docker pisa las reglas de
+  red de los demás. No la toques tú. Si al pararla siguen sin responder, hay que
+  reiniciar Docker en esta distro: pide permiso antes, porque corta los
+  contenedores de todos los proyectos.
 - Antes de terminar, ejecuta únicamente las validaciones definidas por el proyecto afectado.
 - Mantén al día la documentación afectada; crea documentación nueva solo si
   aporta un valor claro. Si el cambio es visible para los usuarios o
