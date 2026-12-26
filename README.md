@@ -325,8 +325,22 @@ sigue «trabajando» mientras Claude espera a tests, subagentes u otras tareas
 en segundo plano, pero no a un servidor de desarrollo ni al monitor que
 Claude Code arma al publicar un artifact),
 terminales en una, dos o cuatro columnas, diálogo para abrir una sesión nueva
-con `bin/agent`, las pantallas Inicio, Backlog, Roadmap, Cambios, Guías, Skills e Historial y una
-pantalla de Ajustes con estos apartados:
+con `bin/agent` y estas pantallas:
+
+| Pantalla | Para qué sirve |
+| --- | --- |
+| **Inicio** | Lo que necesita tu atención, las tareas programadas, tu actividad con los agentes, una tarjeta por proyecto y el historial reciente |
+| **Terminales** | Las sesiones de todos los proyectos, como terminal o como chat, con lectura en voz alta, mapa de actividad e imágenes |
+| **Backlog** | El trabajo futuro de cada proyecto, en columnas por estado |
+| **Roadmap** | El plan por fases de cada proyecto, con la siguiente tarea y las que te esperan |
+| **Cambios** | El diff del checkout principal y de cada worktree |
+| **Guías** | Las guías de uso de cada proyecto |
+| **Skills** y **MCPs** | Las skills y los servidores MCP de cada proyecto y los de usuario |
+| **Historial** | Las iteraciones registradas y sus pendientes |
+| **Ajustes** | Las preferencias del panel |
+
+Ajustes tiene estos apartados y un botón para restablecer los valores por
+defecto:
 
 - **Apariencia**: tema (Carbón, casi negro y neutro, por defecto; Grafito;
   Pizarra, gris azulado; Fósforo; Papel, claro; y Alto contraste; con la opción
@@ -353,6 +367,8 @@ pantalla de Ajustes con estos apartados:
   desde el altavoz de cada terminal. Piper sintetiza en local. Las voces online
   opcionales de Edge envían a Microsoft el texto que se lee. En escritorio,
   el servidor puede obtenerlas con `uvx` y `edge-tts` sin abrir el navegador.
+  Aquí se eligen el motor, la voz, la velocidad y el volumen, se instala Piper
+  y se prueba la voz.
 - **Agentes**: el agente por defecto de las sesiones nuevas y dónde trabajan
   por defecto (checkout principal o worktree nuevo).
 - **Atajos de teclado**: la lista completa de atajos.
@@ -372,6 +388,8 @@ bin/panel --app           # ventana de aplicación; o --open, o abre la URL que 
 
 `bin/panel` compila el cliente por sí solo cuando falta `panel/dist` o cuando
 hay cambios más recientes en `panel/src` o en `panel/index.html`.
+`bin/panel --print-url` imprime la URL de acceso, con el token, sin arrancar
+nada; `bin/panel --help` enseña todas las opciones.
 
 - **Como aplicación (PWA).** `bin/panel --app` abre el panel en una ventana
   de aplicación de Chrome (`JDEV_PANEL_BROWSER=msedge` para Edge). Con el
@@ -389,8 +407,10 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   `jdev-ai.exe` y `bin/panel-desktop install` lo copia a
   `%LOCALAPPDATA%\Programs\jdev-ai\` con un acceso directo en el menú Inicio.
   Al abrirlo arranca el panel dentro de WSL y lo muestra en su propia ventana,
-  sin terminal ni navegador; si el panel ya estaba en marcha con `bin/panel`,
-  se conecta a él. Al cerrarlo para el servidor que arrancó (las sesiones
+  sin terminal ni navegador, con una pantalla de arranque que explica el motivo
+  si algo falla; si el panel ya estaba en marcha con `bin/panel`,
+  se conecta a él. Solo hay una ventana: al abrirlo otra vez, pasa al frente la
+  que ya existe. Al cerrarlo para el servidor que arrancó (las sesiones
   siguen en tmux). Los avisos salen como notificaciones de Windows, aunque al
   pulsarlas no abren la sesión. Los enlaces externos se abren en el navegador
   por defecto. Es opcional y solo para compilar hacen falta Rust con el target
@@ -485,7 +505,9 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   ↑ y ↓.
 
   La caja de abajo pega tu mensaje en la sesión de tmux entre corchetes, así que
-  los saltos de línea no lo envían antes de tiempo, y después pulsa Enter. El
+  los saltos de línea no lo envían antes de tiempo, y después pulsa Enter. En
+  Claude comprueba que el mensaje ha salido, reintenta el Enter si hace falta y,
+  si aun así se queda sin enviar, lo avisa. El
   límite es de 64 KiB. Enter envía y Shift+Enter hace un salto de línea.
 
   Las preguntas de Claude (`AskUserQuestion`) y sus permisos de herramienta se
@@ -545,6 +567,13 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
 
   La terminal sigue conectada mientras ves el chat. En los demás agentes y en
   las terminales sin agente el conmutador está desactivado y explica por qué.
+- **Lectura por terminal.** El altavoz de la cabecera de las terminales de
+  Claude y Codex lee la última respuesta («Escuchar última respuesta») o, con
+  «Leer automáticamente», cada respuesta final nueva de esa terminal. Permite
+  pausar, reanudar y detener; las lecturas de varias terminales esperan su turno
+  en una cola, y cerrar la pestaña cancela la suya. Solo lee respuestas finales,
+  sin herramientas ni bloques de código. La voz se configura en Ajustes ›
+  Lectura en voz alta ([guía](docs/user-guides/lectura-piper.md)).
 - **Mapa de actividad.** El panel derecho de Terminales muestra la sesión activa
   (o la que lanzó la pestaña de seguimiento activa). Arriba están su nombre y
   agente, el mapa y la línea de lo que se ejecuta ahora. Debajo hay unos
@@ -685,9 +714,7 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   del `package.json` de la carpeta principal con el gestor que indique
   `packageManager` o, si no, el lockfile (`pnpm-lock.yaml` → `pnpm dev`;
   `bun.lockb`/`bun.lock` → `bun dev`; `yarn.lock` → `yarn dev`; si no, `npm run dev`).
-  Sin ninguno de los dos, el botón sale desactivado y su ayuda lleva a Ajustes. Solo
-  aparece en los proyectos que ya salen en la barra lateral (con sesiones o
-  conversaciones anteriores).
+  Sin ninguno de los dos, el botón sale desactivado y al pulsarlo lleva a Ajustes.
 - **Terminales vivas sin abrir.** Con el panel de Terminales vacío, una lista «Terminales vivas»
   (con «Abrir todas») reúne las sesiones vivas que no están en una pestaña, ordenadas por estado
   (te espera, trabajando, en reposo, hechas) y actividad; un apartado plegable «En segundo plano (N)»
@@ -823,8 +850,9 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   las 07:00», «al arrancar la distro»), su próxima ejecución («al próximo
   arranque» en `@reboot`), su último lanzamiento (el journal de cron de los
   últimos 7 días, donde `@reboot` cuenta como el último arranque de cron, o los
-  datos del timer) y si se ha lanzado hoy, ordenadas por próxima ejecución. Si
-  no hay ninguna, la sección no aparece. Cron no guarda si una tarea acabó
+  datos del timer) y si se ha lanzado hoy, ordenadas por próxima ejecución. Las
+  líneas de cron de un proyecto con el mismo comando salen como una sola tarea
+  con varias programaciones. Si no hay ninguna, la sección no aparece. Cron no guarda si una tarea acabó
   bien, así que el proyecto puede declararlo en `.agent/jobs.yaml`: un nombre,
   un comando de estado que el panel ejecuta (sin shell, con la raíz del
   proyecto como carpeta, sin entrada y con 5 s de límite) para mostrar su
@@ -936,7 +964,7 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   cambiados, guías, skills o MCPs).
 - **Historial.** Reúne las entradas de `.agent/history/` del checkout
   principal de cada proyecto y del harness (sin subcarpetas como `archive/`),
-  agrupadas por día, con filtros por proyecto y estado y «Solo con «Pendiente
+  agrupadas por fecha o por proyecto, con filtros por proyecto y estado y «Solo con «Pendiente
   de ti»», que deja la última entrada de cada proyecto con pendientes sin
   marcar; «Incluir pendientes antiguos» añade las entradas anteriores. El
   lector destaca «Pendiente de ti» (con una nota si la entrada es anterior y
@@ -950,7 +978,9 @@ hay cambios más recientes en `panel/src` o en `panel/index.html`.
   día desde esa entrada.
 - **Imágenes.** Las rutas de imagen (png, jpg, gif, webp, svg) que aparecen en
   una terminal se pueden pulsar: clic las abre en un visor lateral con zoom y
-  la tira de imágenes de esa terminal, y Ctrl+clic en una pestaña nueva. Solo
+  la tira de imágenes de esa terminal, y Ctrl+clic en una pestaña nueva. En el
+  visor, un clic en la imagen la amplía a pantalla completa (otro clic o Esc la
+  cierra). Solo
   se muestran imágenes dentro del harness y sus proyectos, la carpeta de QA,
   la de imágenes adjuntadas y la temporal del sistema.
   Al pasar el ratón por una ruta aparece una miniatura con su nombre y
