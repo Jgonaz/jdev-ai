@@ -6,9 +6,14 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview"
-    
   },
   "dependencies": {
     "astro": "^7.4.8"
+  },
+  "pnpm": {
+    "overrides": {
+      "svgo>css-select": "7.0.0",
+      "svgo>css-what": "8.1.0"
+    }
   }
 }
