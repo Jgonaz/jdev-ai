@@ -148,8 +148,8 @@ export class SessionService {
   private stopped = true;
   private running: Promise<SessionInfo[]> | null = null;
   private again = false;
-  /** Sesiones del panel creadas con `resume`: nombre de tmux → id de la sesión retomada. */
-  private readonly resumed = new Map<string, string>();
+  /** Sesiones del panel creadas con `resume`: nombre de tmux → creación e id original. */
+  private readonly resumed = new Map<string, { created: number; id: string }>();
 
   constructor(opts: SessionServiceOptions) {
     this.opts = opts;
@@ -306,10 +306,11 @@ export class SessionService {
   }
 
   /**
-   * Ids de las sesiones de Claude que ya están en el panel: las de los archivos
+   * Ids de las conversaciones que ya están en el panel: las de los archivos
    * de estado cuya sesión de tmux sigue en la lista (y es posterior a la
    * creación de esa sesión, porque los nombres se reutilizan) y las retomadas
-   * con `resume` desde el panel, por si Claude las continúa con otro id.
+   * con `resume` desde el panel, por si Claude las continúa con otro id, y los
+   * rollouts principales de Codex asociados a sus terminales.
    */
   panelSessionIds(): Set<string> {
     const creada = new Map(this.current.map((s) => [s.name, s.created]));
@@ -318,8 +319,12 @@ export class SessionService {
       const desde = creada.get(f.tmuxSession);
       if (desde !== undefined && f.updatedAt >= Math.floor(desde / 1000) * 1000) ids.add(f.sessionId);
     }
+    for (const session of this.current) {
+      if (session.agent === 'codex' && isConversationId(session.conversationKey)) ids.add(session.conversationKey);
+    }
     for (const [name, id] of this.resumed) {
-      if (creada.has(name)) ids.add(id);
+      const session = this.current.find((item) => item.name === name);
+      if (session?.created === id.created) ids.add(id.id);
       else this.resumed.delete(name);
     }
     return ids;
@@ -337,9 +342,14 @@ export class SessionService {
   async create(plan: SessionPlan, opciones: CreateOptions): Promise<SessionInfo> {
     const { name } = await createSession(this.opts.tmux, plan, opciones);
     this.emitIfChanged(await this.refresh());
-    if (plan.resume) this.resumed.set(name, plan.resume);
-    const info = this.current.find((s) => s.name === name);
+    let info = this.current.find((s) => s.name === name);
     if (!info) throw new Error('la sesión se creó pero ya no está en tmux');
+    if (plan.resume) {
+      this.resumed.set(name, { created: info.created, id: plan.resume });
+      this.emitIfChanged(await this.refresh());
+      info = this.current.find((s) => s.name === name);
+      if (!info) throw new Error('la sesión se creó pero ya no está en tmux');
+    }
     return { ...info, command: plan.command };
   }
 
@@ -456,16 +466,43 @@ export class SessionService {
     const lista: SessionInfo[] = [];
     for (const s of sesiones) {
       const file = estados.get(s.name);
+      let codexLink: { id: string; path: string } | null = null;
+      if (s.agent === 'codex') {
+        try {
+          codexLink = await resolveCodexLink(this, {
+            state: dirname(this.opts.stateDir),
+            activity: '',
+            codex: join(this.opts.codexHome ?? defaultCodexHome(), 'sessions'),
+          }, s.name, s.created, s.alive);
+        } catch {
+          codexLink = null;
+        }
+      }
       // Prioridad: título propio del transcript (custom-title), el del renombrado
       // sin transcript (@jdev_title) y el que genera Claude (ai-title).
       const titulos = file?.transcriptPath ? await this.titles.readTitles(file.transcriptPath) : { custom: null, ai: null };
       const bruto = titulos.custom ?? (s.title !== '' ? s.title : null) ?? titulos.ai;
       const parsed = bruto === null ? null : parseTitle(bruto);
-      const claveClaude = file && isConversationKey(file.sessionId) ? file.sessionId : null;
-      const clave = claveClaude ?? tmuxConversationKey(s.name, s.created);
+      const claveClaude = s.agent === 'claude' && file?.agent === 'claude' && isConversationKey(file.sessionId) ? file.sessionId : null;
+      const resumed = this.resumed.get(s.name);
+      const claveCodex = s.agent === 'codex'
+        ? codexLink?.id ?? s.resume ?? (resumed?.created === s.created ? resumed.id : null)
+        : null;
+      const clave = claveClaude ?? claveCodex ?? tmuxConversationKey(s.name, s.created);
       const conversaciones = this.conversations.snapshot();
-      // Una clave de tmux con la creación en segundos (formato anterior) sigue valiendo si no hay otra más nueva.
-      const entrada = conversaciones.get(clave) ?? (claveClaude ? undefined : conversaciones.get(legacyTmuxConversationKey(s.name, s.created)));
+      // Si una identidad Codex sustituye a la antigua clave tmux, conserva su estado; ambas incluyen la creación exacta.
+      const legacy = tmuxConversationKey(s.name, s.created);
+      const entrada = conversaciones.get(clave) ?? (claveClaude ? undefined :
+        conversaciones.get(legacy) ?? conversaciones.get(legacyTmuxConversationKey(s.name, s.created)));
+      // Guarda la marca anterior bajo el UUID para conservarla cuando desaparezca la terminal.
+      if (claveCodex && entrada && !conversaciones.has(claveCodex)) {
+        try {
+          await writeConversation(this.conversationsDir, claveCodex, entrada);
+          await this.conversations.refresh();
+        } catch {
+          // Un directorio de estado no escribible no debe impedir listar las terminales.
+        }
+      }
       const proyecto = proyectos.find((p) => p.id === s.project);
       const branch = s.worktree
         ? (proyecto?.worktrees.find((w) => w.name === s.worktree)?.branch ?? null)
@@ -480,16 +517,7 @@ export class SessionService {
       const estado = deriveState(file, s.alive);
       let chat = chatInfo(s.agent, file);
       if (s.agent === 'codex') {
-        try {
-          const link = await resolveCodexLink(this, {
-            state: dirname(this.opts.stateDir),
-            activity: '',
-            codex: join(this.opts.codexHome ?? defaultCodexHome(), 'sessions'),
-          }, s.name, s.created, s.alive);
-          chat = link ? { available: true, reason: null } : { available: false, reason: CHAT_NO_CODEX_TRANSCRIPT };
-        } catch {
-          chat = { available: false, reason: CHAT_NO_CODEX_TRANSCRIPT };
-        }
+        chat = codexLink ? { available: true, reason: null } : { available: false, reason: CHAT_NO_CODEX_TRANSCRIPT };
       }
       lista.push({
         name: s.name,

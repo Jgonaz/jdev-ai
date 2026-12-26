@@ -62,12 +62,16 @@ describe('RecentIndex', () => {
   const fit = proyecto('fitnessia', `${raiz}/fitnessia`);
   let casos = 0;
   let projectsDir = '';
+  let codexSessionsDir = '';
   let idx: RecentIndex;
 
   beforeEach(() => {
-    projectsDir = join(tmp, `caso${casos++}`, 'projects');
+    const caso = join(tmp, `caso${casos++}`);
+    projectsDir = join(caso, 'projects');
+    codexSessionsDir = join(caso, 'codex', 'sessions');
     mkdirSync(projectsDir, { recursive: true });
-    idx = new RecentIndex({ projectsDir, now: () => AHORA });
+    mkdirSync(codexSessionsDir, { recursive: true });
+    idx = new RecentIndex({ projectsDir, codexSessionsDir, now: () => AHORA });
   });
   afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -78,6 +82,17 @@ describe('RecentIndex', () => {
     mkdirSync(dir, { recursive: true });
     const archivo = join(dir, `${id}.jsonl`);
     writeFileSync(archivo, contenido);
+    const t = new Date(AHORA - hace);
+    utimesSync(archivo, t, t);
+    return archivo;
+  }
+
+  function rollout(p: Project, worktree: string, id: string, contenido: string, hace = 10 * MIN, suffix = ''): string {
+    const dir = join(codexSessionsDir, '2026', '11', '01');
+    mkdirSync(dir, { recursive: true });
+    const archivo = join(dir, `rollout-2026-11-01T10-00-00-${id}${suffix}.jsonl`);
+    const header = linea({ type: 'session_meta', payload: { id, source: 'cli', thread_source: 'user', cwd: worktree ? p.worktrees.find((w) => w.name === worktree)!.path : p.path } });
+    writeFileSync(archivo, header + contenido);
     const t = new Date(AHORA - hace);
     utimesSync(archivo, t, t);
     return archivo;
@@ -123,6 +138,62 @@ describe('RecentIndex', () => {
     transcript(balanz, '', uuid(2), mensajes);
     const r = await idx.list([balanz], new Set([uuid(1)]));
     expect(r.map((s) => s.id)).toEqual([uuid(2)]);
+  });
+
+  it('lista y localiza rollouts Codex principales por checkout/worktree y reusa su identidad al reabrir el índice', async () => {
+    const id = uuid(40);
+    const row = (text: string, kind = 'user.text', provenance = 'user') => linea({
+      type: 'response_item',
+      payload: {
+        type: 'message',
+        role: 'user',
+        content: [{ type: 'input_text', text }],
+        internal_chat_message_metadata_passthrough: {
+          content_item_kinds: [kind],
+          content_item_metadata: [{ provenance: { type: provenance } }],
+        },
+      },
+    });
+    rollout(balanz, 'feat-x', id, row('reglas internas', 'agents_md.instructions', 'system') + row('Revisa el flujo de login'));
+    const lista = await idx.list([balanz]);
+    expect(lista).toMatchObject([{ id, agent: 'codex', project: 'balanz.io', worktree: 'feat-x', title: 'Revisa el flujo de login' }]);
+    expect(await idx.locate([balanz], id)).toEqual({ project: 'balanz.io', worktree: 'feat-x', agent: 'codex' });
+
+    const reopened = new RecentIndex({ projectsDir, codexSessionsDir, now: () => AHORA });
+    expect(await reopened.list([balanz])).toMatchObject([{ id, agent: 'codex', title: 'Revisa el flujo de login' }]);
+  });
+
+  it('ignora rollouts de subagentes y vacíos, pero conserva los grandes cuyo mensaje queda después del límite de lectura', async () => {
+    const subagent = uuid(41);
+    const empty = uuid(42);
+    const large = uuid(43);
+    mkdirSync(join(codexSessionsDir, '2026', '11', '01'), { recursive: true });
+    const path = join(codexSessionsDir, '2026', '11', '01', `rollout-2026-11-01T10-00-00-${subagent}.jsonl`);
+    writeFileSync(path, linea({ type: 'session_meta', payload: { id: subagent, source: 'cli', thread_source: 'subagent', cwd: balanz.path } }) + linea({ type: 'event_msg', payload: { type: 'user_message', message: 'No mostrar' } }));
+    rollout(balanz, '', empty, linea({ type: 'event_msg', payload: { type: 'user_message', message: ' ' } }));
+    rollout(
+      balanz,
+      '',
+      large,
+      linea({ type: 'turn_context', payload: { context: 'x'.repeat(300 * 1024) } }) +
+        linea({ type: 'event_msg', payload: { type: 'user_message', message: 'Solicitud posterior al prefijo' } }),
+    );
+    const lista = await idx.list([balanz]);
+    expect(lista.map((r) => r.id)).toEqual([large]);
+    expect(lista[0]).toMatchObject({ title: `Codex · ${large.slice(0, 8)}` });
+  });
+
+  it('deduplica rollouts Codex retomados y actualiza la caché cuando se añade el primer mensaje', async () => {
+    const id = uuid(44);
+    rollout(balanz, '', id, '');
+    expect(await idx.list([balanz])).toEqual([]);
+    const user = linea({ type: 'event_msg', payload: { type: 'user_message', message: '[Closed] es parte del mensaje' } });
+    rollout(balanz, '', id, user);
+    expect(await idx.list([balanz])).toMatchObject([{ id, title: '[Closed] es parte del mensaje', done: null }]);
+    const retomada = rollout(balanz, '', id, user, MIN, `_${id}`);
+    expect(await idx.list([balanz])).toHaveLength(1);
+    expect(await idx.transcriptPath([balanz], id)).toBe(retomada);
+    expect(await idx.list([balanz], new Set([id]))).toEqual([]);
   });
 
   it('excluye transcripts vacíos o sin mensajes de usuario ni de asistente', async () => {
@@ -237,8 +308,8 @@ describe('RecentIndex', () => {
   it('locate encuentra el proyecto y el worktree de una sesión, sin los límites de la lista', async () => {
     transcript(balanz, 'feat-x', uuid(1), mensajes, 90 * DIA);
     transcript(fit, '', uuid(2), '');
-    expect(await idx.locate([balanz, fit], uuid(1))).toEqual({ project: 'balanz.io', worktree: 'feat-x' });
-    expect(await idx.locate([balanz, fit], uuid(2))).toEqual({ project: 'fitnessia', worktree: '' });
+    expect(await idx.locate([balanz, fit], uuid(1))).toEqual({ project: 'balanz.io', worktree: 'feat-x', agent: 'claude' });
+    expect(await idx.locate([balanz, fit], uuid(2))).toEqual({ project: 'fitnessia', worktree: '', agent: 'claude' });
     expect(await idx.locate([balanz, fit], uuid(3))).toBeNull();
     expect(await idx.locate([balanz, fit], '../../etc/passwd')).toBeNull();
   });

@@ -138,6 +138,7 @@ describe('workSummary', () => {
 describe('recentTip', () => {
   const reciente = (extra: Partial<RecentSession> = {}): RecentSession => ({
     id: 'c1',
+    agent: 'claude',
     project: 'fitnessia',
     worktree: '',
     title: 'Conversación anterior con un título largo',

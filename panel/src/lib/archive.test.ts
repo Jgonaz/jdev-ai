@@ -53,6 +53,7 @@ const sesion = (name: string, extra: Partial<SessionInfo> = {}): SessionInfo => 
 
 const reciente = (id: string, extra: Partial<RecentSession> = {}): RecentSession => ({
   id,
+  agent: 'claude',
   project: 'a',
   worktree: '',
   title: `Conversación ${id}`,

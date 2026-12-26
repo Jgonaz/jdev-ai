@@ -621,15 +621,21 @@ nada; `bin/panel --help` enseña todas las opciones.
   [lot-map](https://github.com/alexeyw/lot-map) (MIT, © 2026 Aleksei Volodin).
 - **Conversaciones fuera del panel.** Dentro de cada proyecto de la barra
   lateral, bajo sus sesiones en marcha, se ven las conversaciones de Claude Code
-  que no están en el panel, leídas de los transcripts de `~/.claude/projects/` (o de
-  `CLAUDE_CONFIG_DIR`) del checkout principal y los worktrees, de los últimos
+  y Codex que no están en el panel, leídas de `~/.claude/projects/` (respeta
+  `CLAUDE_CONFIG_DIR`) y `~/.codex/sessions/` (respeta `CODEX_HOME`),
+  del checkout principal y los worktrees, de los últimos
   30 días. Las que no están marcadas como hechas aparecen sueltas (tres, con
   «Ver más»), para no perder de vista lo que quedó a medias al abrir el panel;
   las hechas van en un apartado plegado «Terminadas (N)». Hay un máximo de 15
   pendientes y 15 hechas por proyecto, así que muchas hechas recientes no
   esconden una pendiente más antigua. Una sesión viva sigue arriba aunque esté
   hecha. «Retomar en el panel» abre una
-  terminal nueva con `bin/agent <proyecto> -- --resume <id>`. Cierra antes la
+  terminal nueva con `bin/agent <proyecto> -- --resume <id>` para Claude o
+  `bin/agent <proyecto> --codex -- resume <id>` para Codex. Las de Codex usan
+  el primer mensaje público de la persona como título o un identificador corto
+  si no aparece en el prefijo leído; no se muestran sus subagentes.
+  La identidad de las conversaciones retomadas se conserva al reiniciar el
+  panel para no duplicarlas en la lista. Cierra antes la
   sesión en su ventana original: dos procesos sobre la misma conversación se
   pisarían el historial. El panel avisa de las que tuvieron actividad en los
   últimos 3 minutos porque pueden seguir abiertas en otra ventana.
@@ -646,7 +652,9 @@ nada; `bin/panel --help` enseña todas las opciones.
   una conversación archivada y el de sus subagentes, y a una sesión archivada la
   termina y borra también el suyo; no se puede deshacer ni retomar con
   `claude --resume`, y no se permite si la conversación tuvo actividad en los
-  últimos 3 minutos (podría seguir abierta en otra ventana). Una sesión archivada que espera
+  últimos 3 minutos (podría seguir abierta en otra ventana). El borrado definitivo
+  no está disponible para Codex; sí se puede archivar, desarchivar y retomar.
+  Una sesión archivada que espera
   sigue contando en la cabecera, el título de la pestaña e Inicio; las demás no
   cuentan en los recuentos ni en las tarjetas de Inicio. Las conversaciones
   archivadas no gastan el límite de las conversaciones fuera del panel (15 pendientes y 15 hechas por proyecto; las archivadas
@@ -739,7 +747,7 @@ nada; `bin/panel --help` enseña todas las opciones.
   banner), `Ctrl+Mayús+N` (como `Ctrl+T`, pero con el agente por defecto de
   Ajustes) y `Ctrl+Mayús+T` (reabre la última pestaña de sesión que cerraste: si
   la sesión sigue en segundo plano se abre al momento; si se terminó, un diálogo
-  avisa de que se retomará su conversación de Claude en una sesión nueva; se
+  avisa de que se retomará su conversación de Claude o Codex en una sesión nueva; se
   recuerdan las 20 últimas, también al recargar), también con el foco en la terminal: la shell y Claude Code dejan de
   recibirlas. El diálogo de nueva sesión se abre con el foco en «Abrir terminal»,
   así que `Ctrl+N` (o `Ctrl+Alt+N`) y Enter abren una terminal; si la vista previa

@@ -10,7 +10,7 @@ export type ClosedTab = {
   worktree: string;
   agent: string;
   title: string;
-  /** Id de la conversación de Claude (UUID) si lo tenía; sin él no se puede retomar. */
+  /** Id de la conversación de Claude o Codex (UUID); sin él no se puede retomar. */
   conversation: string | null;
 };
 
@@ -28,7 +28,7 @@ export function closedTabOf(s: SessionInfo): ClosedTab {
     worktree: s.worktree,
     agent: s.agent,
     title: s.title,
-    conversation: s.agent === 'claude' && UUID.test(s.conversationKey) ? s.conversationKey : null,
+    conversation: (s.agent === 'claude' || s.agent === 'codex') && UUID.test(s.conversationKey) ? s.conversationKey : null,
   };
 }
 
@@ -46,7 +46,7 @@ export type ReopenPlan =
 /**
  * Decide qué pestaña reabrir: la cerrada más recientemente que se pueda recuperar.
  * Si su sesión sigue viva (mismo nombre y creación), se abre; si ya no existe y era
- * una conversación de Claude, se propone retomarla. Las que ya están abiertas o no
+ * una conversación de Claude o Codex, se propone retomarla. Las que ya están abiertas o no
  * se pueden recuperar (una shell o un agente sin conversación terminados) se saltan
  * y se quitan de la pila (`rest`), igual que la elegida.
  */
@@ -76,6 +76,7 @@ export function planReopen(
         kind: 'resume',
         recent: conocida ?? {
           id: t.conversation,
+          agent: t.agent === 'codex' ? 'codex' : 'claude',
           project: t.project,
           worktree: t.worktree,
           title: t.title,

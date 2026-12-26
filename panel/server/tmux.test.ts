@@ -108,6 +108,9 @@ describe('validación y comando de bin/agent', () => {
     expect(wt.agentArgs).toEqual(['balanz.io', '--wt', 'typescript-7', '--', '--resume', id]);
     expect(wt.command).toBe(`bin/agent balanz.io --wt typescript-7 -- --resume ${id}`);
     expect(plan({ project: 'jdev-ai', resume: id }).agentArgs).toEqual(['.', '--', '--resume', id]);
+    expect(plan({ project: 'balanz.io', agent: 'codex', resume: id }).agentArgs).toEqual(['balanz.io', '--codex', '--', 'resume', id]);
+    expect(plan({ project: 'balanz.io', agent: 'codex', location: 'existing-worktree', feature: 'typescript-7', resume: id }).agentArgs)
+      .toEqual(['balanz.io', '--codex', '--wt', 'typescript-7', '--', 'resume', id]);
     // Sin resume, el plan no lo menciona.
     expect('resume' in plan({ project: 'balanz.io' })).toBe(false);
     expect('resume' in plan({ project: 'balanz.io', resume: null })).toBe(false);
@@ -118,7 +121,7 @@ describe('validación y comando de bin/agent', () => {
     for (const malo of ['', 'abc', '../x', `${id}; ls`, id.toUpperCase(), `${id} `, '--resume', 5, {}]) {
       expect(rechaza({ project: 'balanz.io', resume: malo }), String(malo)).toMatch(/id de la sesión a retomar/);
     }
-    expect(rechaza({ project: 'balanz.io', agent: 'codex', resume: id })).toMatch(/Solo se pueden retomar sesiones de Claude/);
+    expect(rechaza({ project: 'balanz.io', agent: 'copilot', resume: id })).toMatch(/Solo se pueden retomar sesiones de Claude o Codex/);
     expect(rechaza({ project: 'balanz.io', resume: id, prompt: 'hola' })).toMatch(/No se puede indicar un prompt/);
     // Un prompt en blanco no cuenta como prompt.
     expect(plan({ project: 'balanz.io', resume: id, prompt: '  ' }).agentArgs).toEqual(['balanz.io', '--', '--resume', id]);

@@ -88,7 +88,7 @@ function RecentRow({
       <button
         type="button"
         className={`rrow${r.done ? ' rrow--done' : ''}`}
-        aria-label={`Retomar en el panel: ${r.title}, ${recentPlace(r)}, ${agoLabel(r.lastActivity, ahora)}${r.done ? ', hecha' : ''}`}
+        aria-label={`Retomar ${r.agent === 'codex' ? 'Codex' : 'Claude Code'} en el panel: ${r.title}, ${recentPlace(r)}, ${agoLabel(r.lastActivity, ahora)}${r.done ? ', hecha' : ''}`}
         {...tip.props}
         onClick={onResume}
         onContextMenu={(e) => menu.onContextMenu(e, r)}

@@ -71,7 +71,7 @@ export type SessionPlan = {
   location: LocationId;
   /** Nombre del worktree ('' en el checkout principal). */
   worktree: string;
-  /** Id de la sesión de Claude que se retoma, si se pidió. */
+  /** Id de la conversación que se retoma, si se pidió. */
   resume?: string;
   /** Argumentos de bin/agent, como lista (vacía en una terminal sin agente). */
   agentArgs: string[];
@@ -113,6 +113,8 @@ export type TmuxSession = {
   title: string;
   /** Comando de arranque si es la terminal de arranque de su proyecto (@jdev_run); '' si no lo es. */
   run: string;
+  /** UUID de Codex retomado al crearla, persistido en @jdev_resume. */
+  resume?: string;
 };
 
 export function tmuxConfig(
@@ -233,7 +235,7 @@ export function planSession(
     if (typeof e.resume !== 'string' || !RESUME_ID.test(e.resume)) {
       throw new SessionInputError('El id de la sesión a retomar no es válido.');
     }
-    if (agent !== 'claude') throw new SessionInputError('Solo se pueden retomar sesiones de Claude.');
+    if (agent !== 'claude' && agent !== 'codex') throw new SessionInputError('Solo se pueden retomar sesiones de Claude o Codex.');
     if (prompt) throw new SessionInputError('No se puede indicar un prompt al retomar una sesión.');
     resume = e.resume;
   }
@@ -247,7 +249,7 @@ export function planSession(
   if (flag) agentArgs.push(flag);
   if (worktree) agentArgs.push('--wt', worktree);
   if (prompt) agentArgs.push('--', prompt);
-  if (resume) agentArgs.push('--', '--resume', resume);
+  if (resume) agentArgs.push('--', ...(agent === 'codex' ? ['resume', resume] : ['--resume', resume]));
 
   const agentPath = join(harnessRoot, 'bin', 'agent');
   return {
@@ -393,6 +395,7 @@ const LIST_FORMAT = [
   '#{pane_dead}',
   '#{@jdev_title}',
   '#{@jdev_run}',
+  '#{@jdev_resume}',
 ].join('\t');
 
 export async function listSessions(cfg: TmuxConfig): Promise<TmuxSession[]> {
@@ -406,7 +409,7 @@ export async function listSessions(cfg: TmuxConfig): Promise<TmuxSession[]> {
   const sesiones: TmuxSession[] = [];
   for (const linea of salida.split('\n')) {
     if (linea === '') continue;
-    const [name = '', project = '', agent = '', worktree = '', createdIso = '', activity = '', created = '', attached = '', dead = '', title = '', run = ''] =
+    const [name = '', project = '', agent = '', worktree = '', createdIso = '', activity = '', created = '', attached = '', dead = '', title = '', run = '', resume = ''] =
       linea.split('\t');
     if (!isPanelSessionName(name)) continue;
     const creadaIso = Date.parse(createdIso);
@@ -421,6 +424,7 @@ export async function listSessions(cfg: TmuxConfig): Promise<TmuxSession[]> {
       attached: Number(attached) || 0,
       title,
       run: decodeOptionValue(run),
+      ...(agent === 'codex' && RESUME_ID.test(resume) ? { resume } : {}),
     });
   }
   return sesiones;
@@ -725,6 +729,7 @@ export async function createSession(
         ...meta('@jdev_created', new Date().toISOString()),
         ...(opciones.run ? meta('@jdev_run', encodeOptionValue(opciones.run)) : []),
         ...(opciones.title ? meta('@jdev_title', opciones.title) : []),
+        ...(plan.agent === 'codex' && plan.resume ? meta('@jdev_resume', plan.resume) : []),
       ]);
       return { name, plan };
     } catch (e) {

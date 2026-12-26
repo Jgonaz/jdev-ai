@@ -31,6 +31,7 @@ type Sesion = {
   conversationKey: string;
   alive: boolean;
   updatedAt: number;
+  created?: number;
   notice: string;
   command?: string;
 };
@@ -79,6 +80,7 @@ describe('API de sesiones y terminal', () => {
       tmux: cfg,
       stateDir: join(tmp, 'state'),
       claudeConfigDir: join(tmp, 'claude'),
+      codexHome: join(tmp, 'codex'),
       pollMs: 200,
       stateFallbackMs: 200,
     });
@@ -329,16 +331,25 @@ describe('API de sesiones y terminal', () => {
     const principal = '11111111-aaaa-4bbb-8ccc-000000000001';
     const enWorktree = '22222222-aaaa-4bbb-8ccc-000000000002';
     const vacia = '33333333-aaaa-4bbb-8ccc-000000000003';
+    const codexId = '77777777-aaaa-4bbb-8ccc-000000000007';
     const mensajes2 = '{"type":"user","message":{"content":"hola"}}\n';
     type Reciente = { id: string; project: string; worktree: string; title: string; done: { at: string | null; by: string; note: string | null } | null; possiblyOpen: boolean };
     const recientes = async () => ((await (await api('GET', '/api/recent')).json()) as { recent: Reciente[] }).recent;
     const dir = (...partes: string[]) => join(tmp, 'claude', 'projects', projectSlug(join(tmp, 'harness', 'projects', ...partes)));
+    const rolloutDir = () => join(tmp, 'codex', 'sessions', '2026', '11', '01');
     const pedir = (cuerpo: unknown) => api('POST', '/api/sessions', cuerpo);
     const errorDe = async (cuerpo: unknown) => {
       const r = await pedir(cuerpo);
       expect(r.status).toBe(400);
       return ((await r.json()) as { error: string }).error;
     };
+
+    afterAll(() => {
+      // Estos estados pertenecen a los casos de reinicio; no deben contaminar las pruebas siguientes.
+      rmSync(join(tmp, 'conversations'), { recursive: true, force: true });
+      rmSync(join(tmp, 'codex-voice'), { recursive: true, force: true });
+      rmSync(join(tmp, 'codex'), { recursive: true, force: true });
+    });
 
     beforeAll(() => {
       mkdirSync(dir('foo'), { recursive: true });
@@ -349,6 +360,14 @@ describe('API de sesiones y terminal', () => {
         mensajes2 + '{"type":"custom-title","customTitle":"[Closed] Del worktree","sessionId":"x"}\n',
       );
       writeFileSync(join(dir('foo'), `${vacia}.jsonl`), '');
+      mkdirSync(rolloutDir(), { recursive: true });
+      writeFileSync(
+        join(rolloutDir(), `rollout-2026-11-01T10-00-00-${codexId}.jsonl`),
+        [
+          { type: 'session_meta', payload: { id: codexId, source: 'cli', thread_source: 'user', cwd: join(tmp, 'harness', 'projects', 'foo') } },
+          { type: 'event_msg', payload: { type: 'user_message', message: 'Revisa el flujo de login' } },
+        ].map((line) => JSON.stringify(line)).join('\n') + '\n',
+      );
     });
 
     it('GET /api/recent exige token, solo admite GET y lista las sesiones con mensajes', async () => {
@@ -359,6 +378,7 @@ describe('API de sesiones y terminal', () => {
         [
           [principal, 'foo', '', 'Título de IA', null, true],
           [enWorktree, 'foo', 'mi-feature', 'Del worktree', { at: null, by: 'agent', note: null }, true],
+          [codexId, 'foo', '', 'Revisa el flujo de login', null, true],
         ].sort(),
       );
     });
@@ -368,6 +388,12 @@ describe('API de sesiones y terminal', () => {
       expect(await a.json()).toEqual({ dryRun: true, command: `bin/agent foo -- --resume ${principal}`, args: ['foo', '--', '--resume', principal] });
       const b = await pedir({ project: 'foo', location: 'existing-worktree', feature: 'mi-feature', resume: enWorktree, dryRun: true });
       expect(((await b.json()) as { command: string }).command).toBe(`bin/agent foo --wt mi-feature -- --resume ${enWorktree}`);
+      const c = await pedir({ project: 'foo', agent: 'codex', location: 'main', resume: codexId, dryRun: true });
+      expect(await c.json()).toEqual({
+        dryRun: true,
+        command: `bin/agent foo --codex -- resume ${codexId}`,
+        args: ['foo', '--codex', '--', 'resume', codexId],
+      });
       // Nada se creó.
       expect(((await (await api('GET', '/api/sessions')).json()) as { sessions: Sesion[] }).sessions).toEqual([]);
     });
@@ -375,7 +401,8 @@ describe('API de sesiones y terminal', () => {
     it('rechaza con 400 un resume incoherente, inexistente o combinado con otras opciones', async () => {
       expect(await errorDe({ project: 'foo', resume: 'no-es-un-uuid' })).toMatch(/id de la sesión a retomar/);
       expect(await errorDe({ project: 'foo', resume: `${principal}; ls` })).toMatch(/id de la sesión a retomar/);
-      expect(await errorDe({ project: 'foo', agent: 'codex', resume: principal })).toMatch(/Solo se pueden retomar sesiones de Claude/);
+      expect(await errorDe({ project: 'foo', agent: 'codex', resume: principal })).toMatch(/pertenece a Claude Code/);
+      expect(await errorDe({ project: 'foo', agent: 'claude', resume: codexId })).toMatch(/pertenece a Codex/);
       expect(await errorDe({ project: 'foo', resume: principal, prompt: 'hola' })).toMatch(/No se puede indicar un prompt/);
       expect(await errorDe({ project: 'foo', resume: '99999999-aaaa-4bbb-8ccc-000000000009' })).toMatch(/No se encuentra la sesión/);
       // La sesión del worktree no se puede retomar desde el checkout principal, ni al revés.
@@ -392,7 +419,7 @@ describe('API de sesiones y terminal', () => {
       expect(r.status).toBe(201);
       const { session, command } = (await r.json()) as { session: Sesion; command: string };
       expect(command).toBe(`bin/agent foo --wt mi-feature -- --resume ${enWorktree}`);
-      expect((await recientes()).map((s) => s.id)).toEqual([principal]);
+      expect((await recientes()).map((s) => s.id).sort()).toEqual([principal, codexId].sort());
 
       // Una sesión con archivo de estado en una terminal del panel tampoco se ofrece.
       mkdirSync(join(tmp, 'state'), { recursive: true });
@@ -411,11 +438,59 @@ describe('API de sesiones y terminal', () => {
           tmux_session: session.name,
         }),
       );
-      await vi.waitFor(async () => expect(await recientes()).toEqual([]));
+      await vi.waitFor(async () => expect((await recientes()).map((s) => s.id)).toEqual([codexId]));
 
       await api('DELETE', `/api/sessions/${session.name}`, undefined, { 'X-Jdev-Confirm': 'yes' });
       rmSync(join(tmp, 'state', 'otra.json'));
-      await vi.waitFor(async () => expect((await recientes()).map((s) => s.id).sort()).toEqual([principal, enWorktree].sort()));
+      await vi.waitFor(async () => expect((await recientes()).map((s) => s.id).sort()).toEqual([principal, enWorktree, codexId].sort()));
+    });
+
+    it.each([false, true])('conserva identidad y estado Codex al reiniciar el panel (retomada sin hook: %s)', async (retomada) => {
+      const id = retomada ? codexId : '88888888-aaaa-4bbb-8ccc-000000000008';
+      const created = await api('POST', '/api/sessions', { project: 'foo', agent: 'codex', ...(retomada ? { resume: id } : {}) });
+      expect(created.status).toBe(201);
+      const session = ((await created.json()) as { session: Sesion }).session;
+      expect(session.created).toBeTypeOf('number');
+      const key = retomada ? id : `tmux-${session.name}-${session.created}`;
+      expect((await api('PUT', `/api/conversations/${key}/state`, { state: 'done' })).status).toBe(200);
+      const path = join(rolloutDir(), `rollout-2026-11-01T10-00-00-${id}.jsonl`);
+      writeFileSync(path, [
+        { type: 'session_meta', payload: { id, source: 'cli', thread_source: 'user', cwd: join(tmp, 'harness', 'projects', 'foo') } },
+        { type: 'event_msg', payload: { type: 'user_message', message: 'Conversación activa' } },
+      ].map((line) => JSON.stringify(line)).join('\n') + '\n');
+      if (!retomada) {
+        const links = join(tmp, 'codex-voice');
+        mkdirSync(links, { recursive: true });
+        writeFileSync(join(links, `${session.name}.json`), JSON.stringify({ id, path, start: false, at: session.created }));
+      }
+      await vi.waitFor(async () => expect((await recientes()).some((recent) => recent.id === id)).toBe(false));
+
+      const restarted = await startServer({
+        harnessRoot: join(tmp, 'harness'),
+        port: 0,
+        token,
+        distDir: join(tmp, 'dist'),
+        configDir: join(tmp, 'config'),
+        tmux: cfg,
+        stateDir: join(tmp, 'state'),
+        claudeConfigDir: join(tmp, 'claude'),
+        codexHome: join(tmp, 'codex'),
+        pollMs: 200,
+        stateFallbackMs: 200,
+      });
+      try {
+        const response = await fetch(`http://127.0.0.1:${restarted.port}/api/recent`, { headers: auth });
+        expect(((await response.json()) as { recent: Reciente[] }).recent.some((recent) => recent.id === id)).toBe(false);
+        await api('DELETE', `/api/sessions/${session.name}`, undefined, { 'X-Jdev-Confirm': 'yes' });
+        await vi.waitFor(async () => {
+          const response = await fetch(`http://127.0.0.1:${restarted.port}/api/recent`, { headers: auth });
+          const item = ((await response.json()) as { recent: Reciente[] }).recent.find((recent) => recent.id === id);
+          expect(item).toMatchObject({ id, done: { by: 'user' } });
+        });
+      } finally {
+        await restarted.close();
+        await api('DELETE', `/api/sessions/${session.name}`, undefined, { 'X-Jdev-Confirm': 'yes' });
+      }
     });
   });
 

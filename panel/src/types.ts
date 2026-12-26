@@ -116,13 +116,14 @@ export type SessionRequest = {
   location: LocationId;
   feature?: string;
   prompt?: string;
-  /** Id de una sesión reciente de Claude que se retoma (sin prompt). */
+  /** Id de una conversación reciente de Claude o Codex que se retoma (sin prompt). */
   resume?: string;
 };
 
-/** Sesión reciente de Claude que se puede retomar (GET /api/recent). */
+/** Conversación reciente de Claude o Codex que se puede retomar (GET /api/recent). */
 export type RecentSession = {
   id: string;
+  agent: 'claude' | 'codex';
   project: string;
   /** Nombre del worktree ('' en el checkout principal). */
   worktree: string;

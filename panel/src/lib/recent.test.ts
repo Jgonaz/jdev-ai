@@ -37,6 +37,7 @@ const proyecto = (id: string, visible = true): ProjectInfo => ({
 
 const reciente = (id: string, project: string, extra: Partial<RecentSession> = {}): RecentSession => ({
   id,
+  agent: 'claude',
   project,
   worktree: '',
   title: `Sesión ${id}`,
@@ -126,6 +127,12 @@ describe('resumeRequest y recentPlace', () => {
       location: 'existing-worktree',
       feature: 'feat',
       resume: 'y',
+    });
+    expect(resumeRequest({ id: 'z', project: 'a', worktree: '', agent: 'codex' })).toEqual({
+      project: 'a',
+      agent: 'codex',
+      location: 'main',
+      resume: 'z',
     });
   });
 

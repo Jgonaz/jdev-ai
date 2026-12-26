@@ -31,8 +31,9 @@ const sesion = (name: string, extra: Partial<SessionInfo> = {}): SessionInfo => 
 const cerrada = (name: string, extra: Partial<ClosedTab> = {}): ClosedTab => ({ ...closedTabOf(sesion(name)), ...extra });
 
 describe('closedTabOf', () => {
-  it('guarda la conversación solo si es de Claude y tiene id', () => {
+  it('guarda la conversación solo si es de Claude o Codex y tiene id', () => {
     expect(closedTabOf(sesion('s')).conversation).toBe(UUID);
+    expect(closedTabOf(sesion('s', { agent: 'codex' })).conversation).toBe(UUID);
     expect(closedTabOf(sesion('s', { conversationKey: 'tmux-jdev-s-1' })).conversation).toBeNull();
     expect(closedTabOf(sesion('s', { agent: 'shell' })).conversation).toBeNull();
   });
@@ -64,6 +65,7 @@ describe('planReopen', () => {
   it('propone retomar una de Claude terminada, con los datos de la lista de recientes si está', () => {
     const reciente: RecentSession = {
       id: UUID,
+      agent: 'claude',
       project: 'a',
       worktree: '',
       title: 'Desde recientes',
@@ -80,6 +82,13 @@ describe('planReopen', () => {
 
   it('una sesión con el mismo nombre pero otra creación es otra: la cerrada se retoma', () => {
     expect(planReopen([cerrada('a')], [sesion('a', { created: 2 })], [], [], 0).plan.kind).toBe('resume');
+  });
+
+  it('retoma con Codex una pestaña terminada aunque aún no esté en recientes', () => {
+    const tab = closedTabOf(sesion('s', { agent: 'codex' }));
+    expect(planReopen([tab], [], [], [], 99).plan).toMatchObject({
+      kind: 'resume', recent: { id: UUID, agent: 'codex' },
+    });
   });
 
   it('una de Claude cuyo agente terminó se retoma aunque tmux siga', () => {

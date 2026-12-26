@@ -1,11 +1,12 @@
 import { readdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { openRegularFile } from './safefile.ts';
 import type { Done } from './conversations.ts';
 import type { Project } from './projects.ts';
 import { TitleReader, bestTitle, parseTitle } from './titles.ts';
+import { parseCodexConversationLines } from './codex-conversation.ts';
 
-// Sesiones recientes de Claude Code que se pueden retomar en el panel. Claude
+// Conversaciones recientes de Claude Code y Codex que se pueden retomar en el panel. Claude
 // guarda cada conversación en <configDir>/projects/<slug>/<sessionId>.jsonl,
 // donde <slug> es la ruta absoluta del directorio de trabajo con cada carácter
 // que no sea [A-Za-z0-9] sustituido por «-». El checkout principal de un
@@ -39,6 +40,7 @@ export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 export type RecentSession = {
   id: string;
+  agent: 'claude' | 'codex';
   project: string;
   /** Nombre del worktree ('' en el checkout principal). */
   worktree: string;
@@ -59,13 +61,29 @@ export function projectSlug(ruta: string): string {
 
 type Location = { project: string; worktree: string; dir: string };
 
-type Candidate = { id: string; path: string; location: Location; mtimeMs: number; size: number };
+type Candidate = {
+  id: string;
+  agent: 'claude' | 'codex';
+  path: string;
+  location: Location;
+  mtimeMs: number;
+  size: number;
+  codexTitle?: string | null;
+  hasPublicMessage?: boolean;
+};
 
 type MessageProbe = { mtimeMs: number; size: number; has: boolean };
+type CodexProbe = { mtimeMs: number; size: number; cwd: string; title: string | null; hasPublicMessage: boolean };
+
+const CODEX_ROLLOUT = /^rollout-(?:.*-)?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})(?:_[0-9a-f-]{36})?\.jsonl$/i;
+const CODEX_PROBE_BYTES = 256 * 1024;
+const CODEX_TITLE_MAX = 120;
 
 export type RecentIndexOptions = {
   /** <configDir>/projects de Claude. */
   projectsDir: string;
+  /** <codexHome>/sessions, con rollouts en carpetas YYYY/MM/DD. */
+  codexSessionsDir?: string;
   titles?: TitleReader;
   now?: () => number;
   /**
@@ -81,9 +99,12 @@ export class RecentIndex {
   private readonly now: () => number;
   private readonly doneOf: (id: string, legacyClosed: boolean) => Done | null;
   private readonly probes = new Map<string, MessageProbe>();
+  private readonly codexSessionsDir: string | null;
+  private readonly codexProbes = new Map<string, CodexProbe>();
 
   constructor(opts: RecentIndexOptions) {
     this.projectsDir = opts.projectsDir;
+    this.codexSessionsDir = opts.codexSessionsDir ?? null;
     this.titles = opts.titles ?? new TitleReader();
     this.now = opts.now ?? Date.now;
     this.doneOf = opts.doneOf ?? ((_id, legacy) => (legacy ? { at: null, by: 'agent', note: null } : null));
@@ -114,7 +135,7 @@ export class RecentIndex {
             const st = await stat(path);
             // Las subcarpetas (subagentes) no cuentan: solo los archivos directos.
             if (!st.isFile()) return null;
-            return { id: n.slice(0, -'.jsonl'.length), path, location, mtimeMs: st.mtimeMs, size: st.size };
+            return { id: n.slice(0, -'.jsonl'.length), agent: 'claude', path, location, mtimeMs: st.mtimeMs, size: st.size };
           } catch {
             return null;
           }
@@ -147,6 +168,112 @@ export class RecentIndex {
     return has;
   }
 
+  private async codexRollouts(projects: readonly Project[], wantedId?: string, since?: number): Promise<Candidate[]> {
+    if (!this.codexSessionsDir) return [];
+    const projectByPath = new Map<string, { project: string; worktree: string }>();
+    for (const project of projects) {
+      projectByPath.set(resolve(project.path), { project: project.id, worktree: '' });
+      for (const worktree of project.worktrees) {
+        projectByPath.set(resolve(worktree.path), { project: project.id, worktree: worktree.name });
+      }
+    }
+    const paths: string[] = [];
+    let years;
+    try { years = await readdir(this.codexSessionsDir, { withFileTypes: true }); } catch { return []; }
+    for (const year of years) {
+      if (!year.isDirectory() || !/^\d{4}$/.test(year.name)) continue;
+      let months;
+      try { months = await readdir(join(this.codexSessionsDir, year.name), { withFileTypes: true }); } catch { continue; }
+      for (const month of months) {
+        if (!month.isDirectory() || !/^\d{2}$/.test(month.name)) continue;
+        const monthPath = join(this.codexSessionsDir, year.name, month.name);
+        let days;
+        try { days = await readdir(monthPath, { withFileTypes: true }); } catch { continue; }
+        for (const day of days) {
+          if (!day.isDirectory() || !/^\d{2}$/.test(day.name)) continue;
+          const dayPath = join(monthPath, day.name);
+          let files;
+          try { files = await readdir(dayPath, { withFileTypes: true }); } catch { continue; }
+          for (const file of files) {
+            if (file.isFile() && CODEX_ROLLOUT.test(file.name)) paths.push(join(dayPath, file.name));
+          }
+        }
+      }
+    }
+
+    const byId = new Map<string, Candidate>();
+    const vistos = new Set(paths);
+    for (const path of paths) {
+      const id = CODEX_ROLLOUT.exec(basename(path))?.[1];
+      if (!id || (wantedId && id !== wantedId)) continue;
+      let actual;
+      try { actual = await stat(path); } catch { continue; }
+      if (!actual.isFile() || (since !== undefined && actual.mtimeMs < since)) continue;
+      let probe = this.codexProbes.get(path);
+      if (!probe || probe.mtimeMs !== actual.mtimeMs || probe.size !== actual.size) {
+        const abierto = await openRegularFile(path);
+        if (!abierto) continue;
+        try {
+          if (typeof process.getuid === 'function' && abierto.stat.uid !== process.getuid()) continue;
+          const mtimeMs = abierto.stat.mtimeMs;
+          const size = abierto.stat.size;
+          const prefix = Buffer.alloc(Math.min(size, CODEX_PROBE_BYTES));
+          const { bytesRead } = await abierto.fh.read(prefix, 0, prefix.length, 0);
+          const texto = prefix.subarray(0, bytesRead).toString('utf8');
+          const firstLine = texto.split('\n', 1)[0]!;
+          let header: unknown;
+          try { header = JSON.parse(firstLine); } catch { continue; }
+          if (typeof header !== 'object' || header === null || Array.isArray(header)) continue;
+          const row = header as { type?: unknown; payload?: unknown };
+          if (row.type !== 'session_meta' || typeof row.payload !== 'object' || row.payload === null || Array.isArray(row.payload)) continue;
+          const meta = row.payload as { id?: unknown; source?: unknown; thread_source?: unknown; cwd?: unknown };
+          if (meta.id !== id || !['cli', 'exec'].includes(String(meta.source)) || (meta.thread_source && meta.thread_source !== 'user')) continue;
+          if (typeof meta.cwd !== 'string' || !meta.cwd.startsWith('/')) continue;
+          const cwd = resolve(meta.cwd);
+          const events = parseCodexConversationLines(texto);
+          const firstUser = events.find((event) => event.type === 'user');
+          let title: string | null = null;
+          if (firstUser?.type === 'user') {
+            const compact = firstUser.text.replace(/\s+/g, ' ').trim();
+            title = compact.length > CODEX_TITLE_MAX ? `${compact.slice(0, CODEX_TITLE_MAX - 1)}…` : compact;
+          }
+          probe = {
+            mtimeMs,
+            size,
+            cwd,
+            title,
+            // Igual que con Claude, un transcript grande que empieza con
+            // contexto interno cuenta como conversación sin leerlo entero.
+            hasPublicMessage: events.some((event) => event.type === 'user' || event.type === 'message') || size > CODEX_PROBE_BYTES,
+          };
+          this.codexProbes.set(path, probe);
+          while (this.codexProbes.size > 2000) this.codexProbes.delete(this.codexProbes.keys().next().value!);
+        } catch {
+          // Un rollout que rota o desaparece durante la lectura no bloquea la lista.
+          continue;
+        } finally {
+          await abierto.fh.close();
+        }
+      }
+      const location = projectByPath.get(probe.cwd);
+      if (!location) continue;
+      const next: Candidate = {
+        id,
+        agent: 'codex',
+        path,
+        location: { ...location, dir: dirname(path) },
+        mtimeMs: probe.mtimeMs,
+        size: probe.size,
+        codexTitle: probe.title,
+        hasPublicMessage: probe.hasPublicMessage,
+      };
+      const previous = byId.get(id);
+      if (!previous || next.mtimeMs > previous.mtimeMs) byId.set(id, next);
+    }
+    for (const path of this.codexProbes.keys()) if (!vistos.has(path)) this.codexProbes.delete(path);
+    return [...byId.values()];
+  }
+
   /**
    * Sesiones recientes de los proyectos dados, de la más reciente a la más
    * antigua, sin las de `exclude` (ids que ya están en el panel), sin las
@@ -163,7 +290,9 @@ export class RecentIndex {
     const archivadas = new Set(archived);
     const ahora = this.now();
     const porProyecto = new Map<string, Candidate[]>();
-    for (const lista of await Promise.all(this.locations(projects).map((l) => this.candidates(l)))) {
+    const claude = await Promise.all(this.locations(projects).map((l) => this.candidates(l)));
+    const codex = await this.codexRollouts(projects, undefined, ahora - RECENT_MAX_AGE_MS);
+    for (const lista of [...claude, codex]) {
       for (const c of lista) {
         if (ahora - c.mtimeMs > RECENT_MAX_AGE_MS || exclude.has(c.id)) continue;
         const propios = porProyecto.get(c.location.project) ?? [];
@@ -182,16 +311,19 @@ export class RecentIndex {
         const archivada = archivadas.has(c.id);
         const llenas = nPendientes >= RECENT_MAX_PER_PROJECT && nHechas >= RECENT_MAX_PER_PROJECT;
         if (archivada ? nArchivadas >= RECENT_MAX_ARCHIVED_PER_PROJECT : llenas) continue;
-        if (!(await this.hasMessages(c))) continue;
-        const bruto = bestTitle(await this.titles.readTitles(c.path));
-        const parsed = bruto === null ? null : parseTitle(bruto);
+        if (c.agent === 'codex' ? !c.hasPublicMessage : !(await this.hasMessages(c))) continue;
+        const bruto = c.agent === 'codex' ? c.codexTitle ?? null : bestTitle(await this.titles.readTitles(c.path));
+        const parsed = c.agent === 'claude' && bruto !== null ? parseTitle(bruto) : null;
         const done = this.doneOf(c.id, parsed?.closed ?? false);
         if (!archivada && (done ? nHechas : nPendientes) >= RECENT_MAX_PER_PROJECT) continue;
         salida.push({
           id: c.id,
+          agent: c.agent,
           project: c.location.project,
           worktree: c.location.worktree,
-          title: parsed && parsed.title !== '' ? parsed.title : `Sin título · ${c.id.slice(0, 8)}`,
+          title: c.agent === 'codex'
+            ? bruto && bruto !== '' ? bruto : `Codex · ${c.id.slice(0, 8)}`
+            : parsed && parsed.title !== '' ? parsed.title : `Sin título · ${c.id.slice(0, 8)}`,
           done,
           lastActivity: Math.round(c.mtimeMs),
           possiblyOpen: ahora - c.mtimeMs < POSSIBLY_OPEN_MS,
@@ -217,6 +349,7 @@ export class RecentIndex {
         // No está en esta carpeta.
       }
     }
+    for (const c of await this.codexRollouts(projects, id)) if (c.id === id) return c.path;
     return null;
   }
 
@@ -224,15 +357,17 @@ export class RecentIndex {
    * Proyecto y worktree al que pertenece el transcript de una sesión, o null si
    * no existe en ningún proyecto actual. No aplica los límites de `list`.
    */
-  async locate(projects: readonly Project[], id: string): Promise<{ project: string; worktree: string } | null> {
+  async locate(projects: readonly Project[], id: string): Promise<{ project: string; worktree: string; agent: 'claude' | 'codex' } | null> {
     if (!SESSION_ID.test(id)) return null;
     for (const l of this.locations(projects)) {
       try {
-        if ((await stat(join(l.dir, `${id}.jsonl`))).isFile()) return { project: l.project, worktree: l.worktree };
+        if ((await stat(join(l.dir, `${id}.jsonl`))).isFile()) return { project: l.project, worktree: l.worktree, agent: 'claude' };
       } catch {
         // No está en esta carpeta.
       }
     }
+    const codex = (await this.codexRollouts(projects, id)).find((candidate) => candidate.id === id);
+    if (codex) return { project: codex.location.project, worktree: codex.location.worktree, agent: 'codex' };
     return null;
   }
 }

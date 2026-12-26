@@ -83,7 +83,7 @@ export function sessionTip(session: SessionInfo, project: Pick<ProjectInfo, 'nam
   };
 }
 
-/** Tooltip de una conversación fuera del panel (siempre de Claude). */
+/** Tooltip de una conversación reciente fuera del panel. */
 export function recentTip(r: RecentSession, project: Pick<ProjectInfo, 'name' | 'color' | 'branch' | 'worktrees'>, ahora: number): TipView {
   const lugar: Place = r.worktree
     ? { worktree: r.worktree, branch: project.worktrees.find((w) => w.name === r.worktree)?.branch ?? null }
@@ -92,7 +92,7 @@ export function recentTip(r: RecentSession, project: Pick<ProjectInfo, 'name' | 
     title: r.title,
     project: { name: project.name, color: project.color },
     place: placeText(lugar),
-    agent: agentLabel('claude'),
+    agent: agentLabel(r.agent),
     live: null,
     activity: activityAgo(r, ahora),
     done: doneView(r.done, ahora),

@@ -115,7 +115,7 @@ function Host({ target, onDone }: { target: Target; onDone: (id: number) => void
       onSelect: () => conAviso(setArchived('conversation', recent.id, !recent.archived), 'No se pudo archivar la conversación.'),
     },
   ];
-  if (recent.archived) {
+  if (recent.archived && recent.agent !== 'codex') {
     actions.push({ id: 'eliminar', label: 'Eliminar definitivamente…', icon: <IconTrash size={14} />, danger: true, onSelect: () => setEliminando(true) });
   }
 

@@ -375,6 +375,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const projectsDirClaude = join(opts.claudeConfigDir ?? claudeConfigDir(), 'projects');
   const recientes = new RecentIndex({
     projectsDir: projectsDirClaude,
+    codexSessionsDir: join(opts.codexHome ?? codexHome(), 'sessions'),
     doneOf: (id, legacyClosed) => resolveDone(sesiones.conversationStates().get(id), legacyClosed),
   });
   const titulosReabrir = new TitleReader();
@@ -520,6 +521,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         // solo encuentra la sesión desde el directorio donde se creó.
         const origen = await recientes.locate(proyectos, plan.resume);
         if (!origen) throw new SessionInputError('No se encuentra la sesión a retomar en este proyecto.');
+        if (origen.agent !== plan.agent) {
+          throw new SessionInputError(`La conversación a retomar pertenece a ${origen.agent === 'codex' ? 'Codex' : 'Claude Code'}, no a ${plan.agent === 'codex' ? 'Codex' : 'Claude Code'}.`);
+        }
         if (origen.project !== plan.project) {
           throw new SessionInputError(`La sesión a retomar pertenece al proyecto «${origen.project}», no a «${plan.project}».`);
         }
@@ -1761,6 +1765,10 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         sendJson(res, 404, { error: 'la sesión no existe o no está archivada' });
         return;
       }
+      if (sesion.agent === 'codex') {
+        sendJson(res, 409, { error: 'Eliminación permanente del historial de Codex no está disponible.' });
+        return;
+      }
       clave = isConversationId(sesion.conversationKey) ? sesion.conversationKey : null;
       transcript = clave === null ? null : (sesiones.transcriptOf(clave) ?? (await recientes.transcriptPath(proyectos, clave)));
       // Primero se termina: así el agente no sigue escribiendo en el transcript que se va a borrar.
@@ -1777,6 +1785,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       if (sesiones.panelSessionIds().has(id)) {
         sendJson(res, 409, { error: 'La conversación está abierta en una sesión del panel: termínala antes de eliminarla.' });
+        return;
+      }
+      const origen = await recientes.locate(proyectos, id);
+      if (origen?.agent === 'codex') {
+        sendJson(res, 409, { error: 'Eliminación permanente del historial de Codex no está disponible.' });
         return;
       }
       transcript = await recientes.transcriptPath(proyectos, id);
@@ -1878,7 +1891,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       sendJson(res, 500, { error: 'No se pudo guardar el estado de la conversación.' });
       return;
     }
-    if (state === 'open' && transcript !== null) {
+    const origen = isConversationId(clave) ? await recientes.locate(proyectos, clave) : null;
+    if (state === 'open' && transcript !== null && origen?.agent !== 'codex' && sesion?.agent !== 'codex') {
       // Con el estado ya guardado, la marca antigua es solo ruido: si no se puede quitar, no se falla.
       try {
         const real = await resolveTranscript(transcript, projectsDirClaude);

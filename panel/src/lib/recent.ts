@@ -64,10 +64,13 @@ export function openElsewhereNotice(r: Pick<RecentSession, 'lastActivity'>, ahor
 }
 
 /** Petición de POST /api/sessions para retomar la sesión en su checkout o worktree. */
-export function resumeRequest(r: Pick<RecentSession, 'id' | 'project' | 'worktree'>): SessionRequest {
+export function resumeRequest(
+  r: Pick<RecentSession, 'id' | 'project' | 'worktree'> & Partial<Pick<RecentSession, 'agent'>>,
+): SessionRequest {
+  const agent = r.agent ?? 'claude';
   return r.worktree
-    ? { project: r.project, agent: 'claude', location: 'existing-worktree', feature: r.worktree, resume: r.id }
-    : { project: r.project, agent: 'claude', location: 'main', resume: r.id };
+    ? { project: r.project, agent, location: 'existing-worktree', feature: r.worktree, resume: r.id }
+    : { project: r.project, agent, location: 'main', resume: r.id };
 }
 
 /** Clave estable de lo que determina qué sesiones están en el panel: cambia al crear o terminar una. */

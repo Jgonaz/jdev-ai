@@ -53,6 +53,7 @@ describe('API de archivadas', () => {
       tmux: cfg,
       stateDir: join(tmp, 'state'),
       claudeConfigDir: join(tmp, 'claude'),
+      codexHome: join(tmp, 'codex'),
       pollMs: 200,
       stateFallbackMs: 200,
     });
@@ -237,6 +238,22 @@ describe('API de archivadas', () => {
     const r = await api('DELETE', '/api/archive', { kind: 'conversation', id, confirm: true });
     expect(r.status).toBe(409);
     expect(existsSync(join(transcripts, `${id}.jsonl`))).toBe(true);
+  });
+
+  it('rechaza eliminar permanentemente una conversación Codex archivada sin tocar su rollout', async () => {
+    const id = '55555555-aaaa-4bbb-8ccc-000000000005';
+    const rolloutDir = join(tmp, 'codex', 'sessions', '2026', '11', '01');
+    mkdirSync(rolloutDir, { recursive: true });
+    const ruta = join(rolloutDir, `rollout-2026-11-01T10-00-00-${id}.jsonl`);
+    const projectPath = join(harness, 'projects', 'foo');
+    writeFileSync(ruta, [
+      { type: 'session_meta', payload: { id, source: 'cli', thread_source: 'user', cwd: projectPath } },
+      { type: 'event_msg', payload: { type: 'user_message', message: 'No borrar' } },
+    ].map((line) => JSON.stringify(line)).join('\n') + '\n');
+    expect((await archivar('conversation', id, true)).status).toBe(200);
+    const r = await api('DELETE', '/api/archive', { kind: 'conversation', id, confirm: true });
+    expect(r.status).toBe(409);
+    expect(existsSync(ruta)).toBe(true);
   });
 
   it('elimina definitivamente una sesión archivada: la termina', async () => {

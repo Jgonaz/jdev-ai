@@ -121,7 +121,7 @@ export function useSessionActions(session: SessionInfo, opciones: { withOpen?: b
     danger: true,
     onSelect: () => setDialogo('terminar'),
   });
-  if (session.archived) {
+  if (session.archived && session.agent !== 'codex') {
     actions.push({
       id: 'eliminar',
       label: 'Eliminar definitivamente…',
