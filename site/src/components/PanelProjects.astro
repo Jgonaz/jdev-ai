@@ -1,10 +1,12 @@
 ---
-// Pantalla Proyectos del panel simulado: Backlog, Cambios, Guías, Skills y MCPs de cada proyecto.
-// En el panel real son cinco pantallas de un menú desplegable; aquí son pestañas. «Usuario» (skills y MCPs de la
+// Pantalla Proyectos del panel simulado: Backlog, Roadmap, Cambios, Guías, Skills y MCPs de cada proyecto.
+// En el panel real son seis pantallas de un menú desplegable; aquí son pestañas. «Usuario» (skills y MCPs de la
 // persona, no de un proyecto) solo se ve en Skills y MCPs, como en el panel real.
 import { projectsScreen } from '../data/projects';
 import { inventory } from '../data/inventory';
+import { roadmap } from '../data/roadmap';
 import PanelInventory from './PanelInventory.astro';
+import PanelRoadmap from './PanelRoadmap.astro';
 import PanelSleepy from './PanelSleepy.astro';
 
 interface Props {
@@ -20,6 +22,7 @@ const L = t.labels;
 const inv = inventory[lang];
 const subs = [
   { id: 'backlog', label: L.backlog, path: 'docs/backlog/', userPath: '' },
+  { id: 'roadmap', label: roadmap[lang].labels.tab, path: 'docs/roadmap/', userPath: '' },
   { id: 'cambios', label: L.changes, path: '', userPath: '' },
   { id: 'guias', label: L.guides, path: 'docs/user-guides/', userPath: '' },
   { id: 'skills', label: L.skills, path: '.claude/skills/', userPath: '~/.claude/skills/' },
@@ -122,6 +125,8 @@ const firstPlace = (i: number) => (t.projects[i].places.find((p) => p.files.leng
                     ))}
                   </div>
                 )}
+
+                {sub.id === 'roadmap' && <PanelRoadmap lang={lang} index={i} />}
 
                 {sub.id === 'cambios' && (
                   <>

@@ -20,7 +20,7 @@ const base: Pick<MapState, 'lit' | 'errors' | 'fade' | 'pulses' | 'subagents' | 
 };
 
 /** Modelo que muestra el núcleo de la sesión de ejemplo. */
-export const landingModel = 'Opus 5.5';
+export const landingModel = 'Opus 5.6';
 
 /** Los seis pasos de la sesión «Corregir tests del parser». `now` solo lleva el estilo: su texto está en i18n. */
 export const landingSteps: { state: MapState; now: NowStyle }[] = [

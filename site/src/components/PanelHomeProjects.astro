@@ -1,0 +1,84 @@
+---
+// «Proyectos» de la pantalla Inicio del panel simulado: una tarjeta por proyecto con sus sesiones, recuentos, avance del
+// roadmap y último registro. Los recuentos salen de los datos de las demás pantallas, para que no se contradigan.
+import type { Dictionary } from '../i18n/es';
+import { projectsScreen } from '../data/projects';
+import { roadmap, viewRoadmap } from '../data/roadmap';
+
+interface Props {
+  t: Dictionary['panel'];
+  lang: 'es' | 'en';
+}
+
+const { t, lang } = Astro.props;
+const c = t.home.cards;
+const cards = t.projects.map((project, i) => {
+  const data = projectsScreen[lang].projects[i]!;
+  const plan = roadmap[lang].projects[i];
+  const worktrees = data.places.length - 1;
+  return {
+    project,
+    sessions: t.sessions.filter((s) => s.project === project.name),
+    counts: [
+      [data.backlog[0]!.length, c.backlog],
+      [data.backlog[1]!.length, c.todo],
+      [data.backlog[2]!.length, c.doing],
+      [worktrees, worktrees === 1 ? c.worktree : c.worktrees],
+    ] as const,
+    roadmap: plan ? viewRoadmap(plan.phases.flatMap((p) => p.tasks), roadmap[lang].labels) : null,
+    last: t.home.entries.find((e) => e.project === project.name)!,
+  };
+});
+---
+
+<div class="pn-cards">
+  {
+    cards.map(({ project, sessions, counts, roadmap: rm, last }, i) => (
+      <div class="pn-pcard" data-proj={i} style={`--pn-project:${project.color}`}>
+        <div class="pn-pcard__head">
+          <span class="pn-mono pn-mono--lg" style={`background:${project.color}`}>
+            {project.mono}
+          </span>
+          <span class="pn-pcard__name">{project.name}</span>
+          <span class="pn-recent__meta">main</span>
+        </div>
+        <div class="pn-pcard__sessions">
+          {sessions.map((s) => (
+            <button type="button" data-open={s.id}>
+              <span class={`pn-light pn-light--${s.state}`} role="img" aria-label={t.ui.states[s.state]} />
+              <span>{s.title}</span>
+            </button>
+          ))}
+        </div>
+        <dl class="pn-pcard__counts">
+          {counts.map(([n, label]) => (
+            <div>
+              <dt>{label}</dt>
+              <dd>{n}</dd>
+            </div>
+          ))}
+        </dl>
+        {rm && (
+          <button type="button" class="pn-pcard__rm" data-screen-btn="proyectos" data-goto={`proj:p${i} psub:roadmap`}>
+            <span class="pn-pcard__label">Roadmap</span>
+            <span class="pn-rmbar" data-rm-progress={i}>
+              <span class="pn-rmbar__track" aria-hidden="true">
+                <span style={`width:${rm.percent}%`} />
+              </span>
+              <span data-rm-text>{rm.progress}</span>
+            </span>
+            <span class="pn-rmtag pn-rmtag--you" data-rm-waiting={i} hidden={rm.waiting === ''}>
+              {rm.waiting}
+            </span>
+          </button>
+        )}
+        <div class="pn-pcard__last">
+          <span class="pn-pcard__label">{c.last}</span>
+          <span>
+            {last.title} · {last.state}
+          </span>
+        </div>
+      </div>
+    ))
+  }
+</div>

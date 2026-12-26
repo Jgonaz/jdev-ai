@@ -21,7 +21,7 @@ export const es = {
   },
   panel: {
     title: 'Un panel local para saber qué sesión te espera',
-    lead: 'Con cinco terminales abiertas, lo difícil es saber cuál se ha parado a preguntarte algo. <code>bin/panel</code> las reúne en una ventana y lo marca. Pruébalo aquí: cambia de sesión o pasa de la terminal al chat.',
+    lead: 'Con cinco terminales abiertas, lo difícil es saber cuál se ha parado a preguntarte algo. <code>bin/panel</code> las reúne en una ventana y lo marca. Pruébalo aquí: cambia de sesión, pasa de la terminal al chat o marca como hecha tu tarea del roadmap.',
     note: 'El panel real corre en tu máquina: solo escucha en 127.0.0.1 y pide un token. Las terminales viven en tmux, así que siguen ahí si lo cierras. Se abre en el navegador o, en Windows, como programa propio hecho con Tauri (bin/panel-desktop). Necesita Node 24, pnpm y tmux.',
     ui: {
       label: 'Simulación del panel de Jdev-ai',
@@ -38,6 +38,9 @@ export const es = {
       projects: 'Proyectos',
       legend: 'luces piloto',
       finished: 'Terminadas',
+      shortcuts: 'Atajos de teclado',
+      archived: 'Proyectos archivados',
+      restore: 'Restaurar',
       tabsLabel: 'Sesiones abiertas',
       states: { waiting: 'Te espera', working: 'Trabajando', idle: 'En reposo', done: 'Hecha' },
       viewLabel: 'Vista de la sesión',
@@ -52,6 +55,14 @@ export const es = {
       expandLabel: 'Ver el panel a pantalla completa',
       close: 'Cerrar',
       noScript: 'Este panel simulado necesita JavaScript para cambiar de pantalla.',
+    },
+    // Altavoz de cada terminal. En la simulación no suena nada.
+    voice: {
+      label: 'Lectura en voz alta',
+      read: 'Escuchar última respuesta',
+      stop: 'Detener lectura',
+      auto: 'Leer automáticamente',
+      note: 'En la simulación no suena.',
     },
     // Pantalla Inicio de la simulación. `open` abre una sesión y `screen` otra pantalla.
     home: {
@@ -96,6 +107,35 @@ export const es = {
           one: '1 pendiente de ti',
         },
       ],
+      jobs: 'tareas programadas',
+      jobLabels: { schedule: 'Se ejecuta', next: 'Próxima', last: 'Último lanzamiento' },
+      jobItems: [
+        {
+          name: 'Copia de seguridad de los pedidos',
+          project: 'api-pedidos',
+          status: '✔ 1 240 pedidos copiados',
+          schedule: 'cada día a las 03:00',
+          next: 'mañana a las 03:00',
+          last: 'hoy a las 03:00 · lanzada hoy',
+        },
+        {
+          name: 'Informe semanal de ventas',
+          project: 'tienda-web',
+          status: '',
+          schedule: 'cada lunes a las 08:00',
+          next: 'lun 16 mar a las 08:00',
+          last: 'lun 9 mar a las 08:00 · aún no lanzada hoy',
+        },
+      ],
+      projects: 'proyectos',
+      cards: {
+        backlog: 'backlog',
+        todo: 'por hacer',
+        doing: 'en curso',
+        worktree: 'worktree',
+        worktrees: 'worktrees',
+        last: 'Último registro',
+      },
       activity: 'tu actividad',
       periodLabel: 'Periodo',
       periods: [
@@ -134,6 +174,9 @@ export const es = {
       label: 'Sesión y actividad',
       activity: 'Actividad reciente',
       session: 'Sesión',
+      images: 'Imágenes',
+      imagesMine: 'Compartidas por ti',
+      imagesAgent: 'Compartidas por el agente',
       noMap: 'Sin mapa: solo está disponible para las sesiones de Claude lanzadas desde el panel.',
       rowStatus: { running: 'En marcha', done: 'Hecha' },
       // Fila y línea de «ahora» de una respuesta del modelo en la simulación.
@@ -152,6 +195,10 @@ export const es = {
         s3: { branch: 'main', worktree: '' },
         s4: { branch: 'main', worktree: '' },
       },
+      // Imágenes de ejemplo de la conversación: solo el nombre, la miniatura es un dibujo.
+      imagesOf: {
+        s2: { mine: ['colores-marca.png'], agent: ['carrito-antes.png', 'carrito-despues.png'] },
+      } as Record<string, { mine: string[]; agent: string[] }>,
       now: {
         s1: { text: 'Esperando tu respuesta', time: '4 min' },
         s2: { text: 'Agentes · Agent implementer', time: '3 min 12 s' },
@@ -181,7 +228,7 @@ export const es = {
         state: 'waiting' as SessionState,
         agent: 'claude',
         branch: 'main',
-        model: 'Opus 5.5 medium',
+        model: 'Opus 5.6 medium',
         time: '12 min',
         ctx: 18,
         lines: [
@@ -206,7 +253,7 @@ export const es = {
         state: 'working' as SessionState,
         agent: 'claude',
         branch: 'wt estilos · feat/estilos',
-        model: 'Opus 5.5 medium',
+        model: 'Opus 5.6 medium',
         time: '41 min',
         ctx: 37,
         lines: [
@@ -258,7 +305,7 @@ export const es = {
         state: 'done' as SessionState,
         agent: 'claude',
         branch: 'main',
-        model: 'Opus 5.5 medium',
+        model: 'Opus 5.6 medium',
         time: '26 min',
         ctx: 9,
         lines: [
@@ -416,7 +463,7 @@ export const es = {
     title: 'Lo que hay en el repositorio',
     tree: [
       { name: 'AGENTS.md', text: 'Las instrucciones que lee cualquier agente' },
-      { name: 'rules/', text: 'Doce políticas: delegación, worktrees, historial, memoria, backlog…' },
+      { name: 'rules/', text: 'Quince políticas: delegación, worktrees, historial, memoria, backlog, roadmap…' },
       { name: 'workflows/', text: 'Cuándo un cambio merece una spec, un worktree o un diseño previo' },
       { name: 'adapters/', text: 'Los subagentes, definidos para Claude Code y Codex' },
       { name: 'bin/', text: 'El lanzador, el panel, los worktrees y la validación' },

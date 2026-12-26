@@ -19,7 +19,7 @@ export const en: Dictionary = {
   },
   panel: {
     title: 'A local panel to know which session is waiting for you',
-    lead: 'With five terminals open, the hard part is knowing which one has stopped to ask you something. <code>bin/panel</code> gathers them in one window and flags it. Try it here: switch sessions or go from the terminal to the chat.',
+    lead: 'With five terminals open, the hard part is knowing which one has stopped to ask you something. <code>bin/panel</code> gathers them in one window and flags it. Try it here: switch sessions, go from the terminal to the chat or mark your roadmap task as done.',
     note: 'The real panel runs on your machine: it only listens on 127.0.0.1 and asks for a token. The terminals live in tmux, so they are still there if you close it. It opens in the browser or, on Windows, as a standalone program built with Tauri (bin/panel-desktop). It needs Node 24, pnpm and tmux.',
     ui: {
       label: 'Simulation of the Jdev-ai panel',
@@ -36,6 +36,9 @@ export const en: Dictionary = {
       projects: 'Projects',
       legend: 'status lights',
       finished: 'Finished',
+      shortcuts: 'Keyboard shortcuts',
+      archived: 'Archived projects',
+      restore: 'Restore',
       tabsLabel: 'Open sessions',
       states: { waiting: 'Waiting for you', working: 'Working', idle: 'Idle', done: 'Done' },
       viewLabel: 'Session view',
@@ -50,6 +53,13 @@ export const en: Dictionary = {
       expandLabel: 'View the panel full screen',
       close: 'Close',
       noScript: 'This simulated panel needs JavaScript to switch screens.',
+    },
+    voice: {
+      label: 'Read aloud',
+      read: 'Listen to the latest reply',
+      stop: 'Stop reading',
+      auto: 'Read automatically',
+      note: 'The simulation plays no sound.',
     },
     home: {
       shift: '$ afternoon shift · Thu 12 Mar',
@@ -93,6 +103,35 @@ export const en: Dictionary = {
           one: '1 item pending on you',
         },
       ],
+      jobs: 'scheduled tasks',
+      jobLabels: { schedule: 'Runs', next: 'Next', last: 'Last launch' },
+      jobItems: [
+        {
+          name: 'Orders backup',
+          project: 'orders-api',
+          status: '✔ 1,240 orders copied',
+          schedule: 'every day at 03:00',
+          next: 'tomorrow at 03:00',
+          last: 'today at 03:00 · launched today',
+        },
+        {
+          name: 'Weekly sales report',
+          project: 'web-shop',
+          status: '',
+          schedule: 'every Monday at 08:00',
+          next: 'Mon 16 Mar at 08:00',
+          last: 'Mon 9 Mar at 08:00 · not launched today yet',
+        },
+      ],
+      projects: 'projects',
+      cards: {
+        backlog: 'backlog',
+        todo: 'to do',
+        doing: 'in progress',
+        worktree: 'worktree',
+        worktrees: 'worktrees',
+        last: 'Latest entry',
+      },
       activity: 'your activity',
       periodLabel: 'Period',
       periods: [
@@ -130,6 +169,9 @@ export const en: Dictionary = {
       label: 'Session and activity',
       activity: 'Recent activity',
       session: 'Session',
+      images: 'Images',
+      imagesMine: 'Shared by you',
+      imagesAgent: 'Shared by the agent',
       noMap: 'No map: it is only available for Claude sessions launched from the panel.',
       rowStatus: { running: 'Running', done: 'Done' },
       // Row and «now» line of a model reply in the simulation.
@@ -146,6 +188,9 @@ export const en: Dictionary = {
         s2: { branch: 'feat/styles', worktree: 'styles' },
         s3: { branch: 'main', worktree: '' },
         s4: { branch: 'main', worktree: '' },
+      },
+      imagesOf: {
+        s2: { mine: ['brand-colours.png'], agent: ['cart-before.png', 'cart-after.png'] },
       },
       now: {
         s1: { text: 'Waiting for your answer', time: '4 min' },
@@ -174,7 +219,7 @@ export const en: Dictionary = {
         state: 'waiting',
         agent: 'claude',
         branch: 'main',
-        model: 'Opus 5.5 medium',
+        model: 'Opus 5.6 medium',
         time: '12 min',
         ctx: 18,
         lines: [
@@ -199,7 +244,7 @@ export const en: Dictionary = {
         state: 'working',
         agent: 'claude',
         branch: 'wt styles · feat/styles',
-        model: 'Opus 5.5 medium',
+        model: 'Opus 5.6 medium',
         time: '41 min',
         ctx: 37,
         lines: [
@@ -251,7 +296,7 @@ export const en: Dictionary = {
         state: 'done',
         agent: 'claude',
         branch: 'main',
-        model: 'Opus 5.5 medium',
+        model: 'Opus 5.6 medium',
         time: '26 min',
         ctx: 9,
         lines: [
@@ -408,7 +453,7 @@ export const en: Dictionary = {
     title: 'What is in the repository',
     tree: [
       { name: 'AGENTS.md', text: 'The instructions every agent reads' },
-      { name: 'rules/', text: 'Twelve policies: delegation, worktrees, history, memory, backlog…' },
+      { name: 'rules/', text: 'Fifteen policies: delegation, worktrees, history, memory, backlog, roadmap…' },
       { name: 'workflows/', text: 'When a change deserves a spec, a worktree or a design first' },
       { name: 'adapters/', text: 'The subagents, defined for Claude Code and Codex' },
       { name: 'bin/', text: 'The launcher, the panel, the worktrees and the validation' },

@@ -1,6 +1,6 @@
 ---
 // Panel derecho de la pantalla Terminales del panel simulado: el mapa de actividad de la sesión elegida, la línea de
-// «ahora» y dos desplegables abiertos de entrada, «Actividad reciente» y «Sesión». Sin mapa (Codex) va una nota con el
+// «ahora» y los desplegables «Actividad reciente» y «Sesión», abiertos de entrada, e «Imágenes», plegado y solo si hay. Sin mapa (Codex) va una nota con el
 // motivo y «Sesión» a la vista. Hay un bloque por sesión y el script del panel enseña el elegido (`data-ctx`).
 import type { Dictionary } from '../i18n/es';
 import { panelMaps, panelSims } from '../data/activityMap';
@@ -16,7 +16,7 @@ interface Props {
 const { t, mapNames, lang, first } = Astro.props;
 const { ctx, sessions, projects } = t;
 
-// El modelo del núcleo, sin el esfuerzo («Opus 5.5 medium» → «Opus 5.5»).
+// El modelo del núcleo, sin el esfuerzo («Opus 5.6 medium» → «Opus 5.6»).
 const modelOf = (model: string) => model.replace(/ (low|medium|high|xhigh|max)$/, '');
 // Los nombres de las sesiones de tmux numeran las de cada proyecto.
 const tmuxName = (id: string) => {
@@ -49,6 +49,7 @@ const tmuxName = (id: string) => {
                 sim,
               })
             : undefined;
+        const images = ctx.imagesOf[s.id];
         const nowTime = map ? map.now.tone === 'accent' : false;
         const details = (
           <div class="pn-sesinfo">
@@ -128,6 +129,49 @@ const tmuxName = (id: string) => {
                     </ul>
                   </div>
                 </section>
+
+                {images && (
+                  <section class="pn-collapse">
+                    <h3 class="pn-collapse__h">
+                      <button
+                        type="button"
+                        class="pn-collapse__btn"
+                        data-collapse="images"
+                        aria-expanded="false"
+                        aria-controls={`ctx-${s.id}-images`}
+                        aria-label={`${ctx.images} (${images.mine.length + images.agent.length})`}
+                      >
+                        <svg class="pn-collapse__chevron" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                          <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        <span class="pn-collapse__title">{ctx.images}</span>
+                        <span class="pn-collapse__summary">{images.mine.length + images.agent.length}</span>
+                      </button>
+                    </h3>
+                    <div id={`ctx-${s.id}-images`} class="pn-collapse__body pn-imgs" hidden>
+                      {[
+                        { title: ctx.imagesMine, names: images.mine },
+                        { title: ctx.imagesAgent, names: images.agent },
+                      ].map((group, g) => (
+                        <div>
+                          <span class="pn-imgs__title">{group.title}</span>
+                          <div class="pn-imgs__grid">
+                            {group.names.map((name, n) => (
+                              <figure>
+                                <span class={`pn-thumb pn-thumb--${g === 0 ? 'palette' : n === 0 ? 'before' : 'after'}`} aria-hidden="true">
+                                  <i />
+                                  <i />
+                                  <i />
+                                </span>
+                                <figcaption>{name}</figcaption>
+                              </figure>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
                 <div class="pn-ctxses">
                   <section class="pn-collapse">

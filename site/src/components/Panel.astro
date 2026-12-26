@@ -1,13 +1,15 @@
 ---
-// Simulación del panel gráfico con datos inventados. Reproduce la pantalla
+// Simulación del panel gráfico con datos inventados. Reproduce
 // todas las pantallas del menú: Inicio, Terminales, Proyectos, Historial y
 // Ajustes. El estado vive en atributos del panel que leen el CSS y el script.
 import type { Dictionary } from '../i18n/es';
 import PanelAgentIcon from './PanelAgentIcon.astro';
 import PanelContext from './PanelContext.astro';
 import PanelHistory from './PanelHistory.astro';
+import PanelHomeProjects from './PanelHomeProjects.astro';
 import PanelProjects from './PanelProjects.astro';
 import PanelSettings from './PanelSettings.astro';
+import PanelVoice from './PanelVoice.astro';
 import PanelWork from './PanelWork.astro';
 import { panelInitialSession, panelSims } from '../data/activityMap';
 import { settingsScreen } from '../data/settings';
@@ -47,6 +49,8 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
   data-g-theme="grafito"
   data-view="term"
   data-period="week"
+  data-on-cursor
+  data-on-lights
   data-on-ascii
   data-on-greeting
   data-on-grid
@@ -86,6 +90,12 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
         ))
       }
     </span>
+    <button type="button" class="pn-keys" data-screen-btn="ajustes" data-goto="sec:atajos" aria-label={ui.shortcuts} title={ui.shortcuts}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <rect x="2.5" y="6" width="19" height="12" rx="2"></rect>
+        <path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"></path>
+      </svg>
+    </button>
     <span class="pn-new">+ {ui.newSession}</span>
   </div>
 
@@ -156,6 +166,31 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
           </div>
         ))
       }
+      {/* Lo que se oculta en Ajustes › Proyectos se aparta aquí, como en el panel real. */}
+      <div class="pn-arch" data-arch-box hidden>
+        <button type="button" class="pn-fin" data-collapse="arch" aria-controls={`pn-arch-${lang}`} aria-expanded="false">
+          <span class="pn-fin__label">
+            {ui.archived} (<span data-arch-count>0</span>)
+          </span>
+          <span class="pn-fin__line" aria-hidden="true"></span>
+          <svg class="pn-fin__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+        <div id={`pn-arch-${lang}`} hidden>
+          {
+            projects.map((project, i) => (
+              <div class="pn-arch__row" data-arch={i} hidden>
+                <span class="pn-mono" style={`background:${project.color}`}>
+                  {project.mono}
+                </span>
+                <span class="pn-arch__name">{project.name}</span>
+                <button type="button" data-restore={i} aria-label={`${ui.restore}, ${project.name}`}>
+                  {ui.restore}
+                </button>
+              </div>
+            ))
+          }
+        </div>
+      </div>
       <div class="pn-legend">
         <span class="pn-legend__title">{ui.legend}</span>
         {
@@ -186,6 +221,9 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
               hidden={s.state === 'done'}
               aria-pressed={s.id === first ? 'true' : 'false'}
             >
+              <span class="pn-mono" style={`background:${colorOf(s.project)}`} aria-hidden="true">
+                {monoOf(s.project)}
+              </span>
               <PanelAgentIcon agent={s.agent} size={13} />
               {s.title}
               <span class={`pn-light pn-light--${s.state}`} role="img" aria-label={ui.states[s.state]} />
@@ -211,6 +249,7 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
                     {ui.chat}
                   </button>
                 </div>
+                <PanelVoice t={t.voice} id={`pn-voice-${lang}-${s.id}`} />
               </div>
               <div class="pn-meta">
                 <span>{s.project}</span>
@@ -303,6 +342,32 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
         }
       </div>
 
+      <p class="pn-home__label">{home.jobs}</p>
+      <div class="pn-home__items">
+        {
+          home.jobItems.map((job) => (
+            <div class="pn-item pn-job" data-proj={projOf(job.project)}>
+              <span class="pn-mono pn-mono--lg" style={`background:${colorOf(job.project)}`} aria-hidden="true">
+                {monoOf(job.project)}
+              </span>
+              <div class="pn-item__text">
+                <span class="pn-item__title">{job.name}</span>
+                <span class="pn-recent__meta">{job.project}</span>
+              </div>
+              {job.status && <span class="pn-job__status">{job.status}</span>}
+              <dl>
+                {(['schedule', 'next', 'last'] as const).map((key) => (
+                  <div>
+                    <dt>{home.jobLabels[key]}</dt>
+                    <dd>{job[key]}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))
+        }
+      </div>
+
       <div class="pn-home__activity">
         <p class="pn-home__label">{home.activity}</p>
         <div class="pn-switch" role="group" aria-label={home.periodLabel}>
@@ -357,6 +422,9 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
           </div>
         </div>
       </div>
+
+      <p class="pn-home__label">{home.projects}</p>
+      <PanelHomeProjects t={t} lang={lang} />
     </div>
 
     <div class="pn-home__aside">
@@ -385,6 +453,8 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
 <script>
   import { register } from '../scripts/islands';
   import { setupPanelSims } from '../scripts/panelSim';
+  import { viewRoadmap } from '../data/roadmap';
+  import type { RoadmapLabels, RoadmapTask } from '../data/roadmap';
 
   // Sin dependencias: el estado vive en atributos y el HTML ya trae todas las sesiones. Se monta con una señal para
   // poder desmontarlo al cambiar de idioma sin recargar (`src/scripts/islands.ts`).
@@ -470,6 +540,9 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
       const count = panel.querySelector('[data-proj-count]');
       if (count) count.textContent = String(all('.pn-side .pn-project').filter((el) => !hiddenProject(el.dataset.proj)).length);
       panel.toggleAttribute('data-no-projects', rows.length === 0);
+      const archived = all('[data-arch]').filter((row) => !(row.hidden = !hiddenProject(row.dataset.arch))).length;
+      panel.querySelector<HTMLElement>('[data-arch-box]')!.hidden = archived === 0;
+      panel.querySelector('[data-arch-count]')!.textContent = String(archived);
       const current = all('[data-pane]').find((pane) => !pane.hidden);
       if (rows.length && hiddenProject(current?.dataset.proj)) {
         const screen = all('[data-screen]').find((el) => !el.hidden)?.dataset.screen;
@@ -520,6 +593,73 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
       else if (title && latest === 1) title.textContent = title.dataset.one!;
       syncHistory();
     };
+
+    // Marcar una tarea del roadmap como hecha recalcula el plan (qué queda lista, cuál es la siguiente) y el avance, que
+    // también está en la tarjeta del proyecto en Inicio.
+    const plans = new Map(
+      all('[data-rm]').map((el) => [el.dataset.rm!, JSON.parse(el.dataset.rmPlan!) as { labels: RoadmapLabels; tasks: RoadmapTask[] }]),
+    );
+    const finishTask = (index: string, id: string) => {
+      const plan = plans.get(index)!;
+      plan.tasks.find((t) => t.id === id)!.status = 'done';
+      const view = viewRoadmap(plan.tasks, plan.labels);
+      const root = panel.querySelector<HTMLElement>(`[data-rm="${index}"]`)!;
+      for (const [task, v] of Object.entries(view.tasks)) {
+        const row = root.querySelector<HTMLElement>(`[data-rm-row="${task}"]`)!;
+        row.dataset.kind = v.kind;
+        row.toggleAttribute('data-yours', v.yours);
+        row.toggleAttribute('data-next', v.next);
+        for (const el of root.querySelectorAll(`[data-rm-state="${task}"]`)) el.textContent = v.text;
+        for (const el of root.querySelectorAll<HTMLElement>(`[data-rm-done="${index}:${task}"]`)) el.hidden = !v.yours;
+        for (const el of root.querySelectorAll<HTMLElement>(`[data-rm-work="${task}"]`)) el.hidden = v.kind === 'done';
+      }
+      for (const bar of all(`[data-rm-progress="${index}"]`)) {
+        bar.querySelector<HTMLElement>('.pn-rmbar__track span')!.style.width = `${view.percent}%`;
+        bar.querySelector('[data-rm-text]')!.textContent = view.progress;
+      }
+      for (const tag of all(`[data-rm-waiting="${index}"]`)) {
+        tag.textContent = view.waiting;
+        tag.hidden = view.waiting === '';
+      }
+    };
+
+    // Altavoz de cada terminal: solo cambia de estado, no suena. Una lectura acaba sola a los 6 s y solo hay una a la vez.
+    let reading: HTMLElement | null = null;
+    let readTimer = 0;
+    const setReading = (voice: HTMLElement | null) => {
+      window.clearTimeout(readTimer);
+      reading = voice;
+      for (const el of all('[data-voice]')) {
+        const on = el === voice;
+        el.toggleAttribute('data-reading', on);
+        const item = el.querySelector<HTMLElement>('[data-voice-read]')!;
+        item.textContent = (on ? item.dataset.on : item.dataset.off) ?? '';
+      }
+      if (voice) readTimer = window.setTimeout(() => setReading(null), 6000);
+    };
+    const openVoice = (voice: HTMLElement | null) => {
+      for (const el of all('[data-voice]')) {
+        const on = el === voice;
+        el.querySelector('[data-voice-btn]')!.setAttribute('aria-expanded', String(on));
+        el.querySelector<HTMLElement>('.pn-voice__menu')!.hidden = !on;
+      }
+    };
+    const openedVoice = () => panel.querySelector<HTMLElement>('[data-voice-btn][aria-expanded="true"]');
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (openedVoice() && !(event.target as HTMLElement).closest('[data-voice]')) openVoice(null);
+      },
+      { signal },
+    );
+    // Sin seguir hacia arriba: con el panel a pantalla completa en móvil, Escape cierra antes el menú que el panel.
+    panel.addEventListener('keydown', (event) => {
+      const opened = openedVoice();
+      if (event.key !== 'Escape' || !opened) return;
+      event.stopPropagation();
+      openVoice(null);
+      opened.focus();
+    });
 
     // Con teclado, una pestaña a medio ver se desplaza dentro de su tira al recibir el foco.
     panel.addEventListener('focusin', (event) => {
@@ -584,6 +724,16 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
       if (d.toggle?.startsWith('vis')) syncProjects();
       // Con el filtro activo, la entrada abierta debe seguir estando en la lista.
       if (d.toggle === 'only-pending') syncHistory();
+      if (d.restore) panel.querySelector<HTMLElement>(`[data-toggle="vis${d.restore}"]`)?.click();
+      if (d.rmDone) finishTask(...(d.rmDone.split(':') as [string, string]));
+      const voice = btn.closest<HTMLElement>('[data-voice]');
+      if (voice && d.voiceBtn !== undefined) openVoice(btn.getAttribute('aria-expanded') === 'true' ? null : voice);
+      if (voice && d.voiceRead !== undefined) setReading(reading === voice ? null : voice);
+      if (voice && d.voiceAuto !== undefined) {
+        const on = btn.getAttribute('aria-pressed') !== 'true';
+        btn.setAttribute('aria-pressed', String(on));
+        voice.toggleAttribute('data-auto', on);
+      }
       if (d.markDone !== undefined) {
         btn.closest('[data-todo]')?.setAttribute('data-done', '');
         btn.hidden = true;
@@ -593,6 +743,7 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
       if (!visible(btn)) {
         const next =
           (d.markDone !== undefined && all('[data-mark-done]').find(visible)) ||
+          all('.pn-rmrow[aria-pressed="true"]').find(visible) ||
           all('.pn-hist [data-set][aria-pressed="true"], .pn-side [data-pick][aria-pressed="true"]').find(visible) ||
           all('.pn-nav [aria-pressed="true"]')[0];
         next?.focus();
@@ -610,6 +761,7 @@ const tmux = (id: string) => live.map((s, i) => `${i}:${s.project}${s.id === id 
     observer.observe(panel);
     signal.addEventListener('abort', () => {
       observer.disconnect();
+      window.clearTimeout(readTimer);
       for (const sim of sims) sim.run(false);
     });
   });

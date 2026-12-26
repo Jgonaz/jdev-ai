@@ -1,0 +1,28 @@
+---
+// Altavoz de la cabecera de una terminal de Claude o Codex en el panel simulado, con su menú. No suena: enseña los
+// estados (en reposo, leyendo y lectura automática). El script de Panel.astro lo mueve.
+import type { Dictionary } from '../i18n/es';
+
+interface Props {
+  t: Dictionary['panel']['voice'];
+  id: string;
+}
+
+const { t, id } = Astro.props;
+---
+
+<div class="pn-voice" data-voice>
+  <button type="button" class="pn-voice__btn" data-voice-btn aria-label={t.label} title={t.label} aria-expanded="false" aria-controls={id}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"></path>
+    </svg>
+  </button>
+  <div class="pn-voice__menu" id={id} role="group" aria-label={t.label} hidden>
+    <button type="button" data-voice-read data-off={t.read} data-on={t.stop}>{t.read}</button>
+    <button type="button" class="pn-check" data-voice-auto aria-pressed="false">
+      <span class="pn-check__box" aria-hidden="true"></span>
+      {t.auto}
+    </button>
+    <span class="pn-voice__note">{t.note}</span>
+  </div>
+</div>

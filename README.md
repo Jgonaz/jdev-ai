@@ -1028,11 +1028,15 @@ que verás en todas las sesiones:
 
 `site/` contiene la landing que presenta el proyecto en
 [harness.jgonaz.dev](https://harness.jgonaz.dev): un sitio estático con Astro,
-en castellano (`/`) e inglés (`/en/`), con el aspecto del panel y su tema por defecto, Carbón. Incluye
+en castellano (`/`) e inglés (`/en/`), con el aspecto del panel. Incluye
 una simulación del panel con datos inventados (`site/src/components/Panel*.astro`,
-con sus datos en `site/src/data/`): reproduce Inicio, Terminales, Proyectos
-(Backlog, Cambios, Guías, Skills y MCPs), Historial y Ajustes, y en Ajustes el tema, el
-acento y varios interruptores actúan sobre la propia simulación. También
+con sus datos en `site/src/data/`), que se abre en el tema Grafito: reproduce
+Inicio (con las tareas programadas y las tarjetas de proyecto), Terminales (con
+el altavoz, que no suena), Proyectos (Backlog, Roadmap, Cambios, Guías, Skills y
+MCPs), Historial y Ajustes. En Ajustes, el tema, el acento y varios
+interruptores actúan sobre la propia simulación; ocultar un proyecto lo pasa a
+«Proyectos archivados», y marcar como hecha una tarea del roadmap recalcula el
+plan y la tarjeta de Inicio. También
 muestra el mapa de actividad de las sesiones de Claude, en su propia sección y
 en el panel derecho de Terminales (`site/src/scripts/activityMap.ts` dibuja el
 SVG; sus datos de ejemplo están en `site/src/data/activityMap.ts`); la sesión

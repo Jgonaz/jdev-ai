@@ -167,6 +167,40 @@ const accentColor: Record<string, string> = {
             </>
           )}
 
+          {section.id === 'voz' && (
+            <>
+              <p class="pn-set__h">{t.voice.engine}</p>
+              <div class="pn-chips" role="group" aria-label={t.voice.engine}>
+                {t.voice.engines.map((engine, n) => (
+                  <button type="button" data-set={`engine:${engine.id}`} aria-pressed={n === 0 ? 'true' : 'false'}>
+                    {engine.label}
+                  </button>
+                ))}
+              </div>
+              {t.voice.engines.map((engine, n) => (
+                <div class="pn-set__group" data-when={`engine:${engine.id}`} hidden={n !== 0}>
+                  <p class="pn-set__lead">{engine.hint}</p>
+                  <p class="pn-set__h">{t.voice.voice}</p>
+                  <div class="pn-chips" role="group" aria-label={t.voice.voice}>
+                    {engine.voices.map((voice, v) => (
+                      <button type="button" data-set={`voice-${engine.id}:${v}`} aria-pressed={v === 0 ? 'true' : 'false'}>
+                        {voice}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <p class="pn-set__h">{t.voice.speed}</p>
+              <div class="pn-chips" role="group" aria-label={t.voice.speed}>
+                {t.voice.speeds.map((speed, n) => (
+                  <button type="button" data-set={`speed:${speed.id}`} aria-pressed={n === 0 ? 'true' : 'false'}>
+                    {speed.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
           {section.id === 'agentes' && (
             <>
               <p class="pn-set__h">{t.agents.agent}</p>

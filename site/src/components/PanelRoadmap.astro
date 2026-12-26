@@ -1,0 +1,139 @@
+---
+// Pestaña Roadmap de un proyecto en el panel simulado: el plan por fases y el detalle de la tarea elegida. Marcar como
+// hecha una tarea tuya recalcula el plan y la tarjeta de Inicio en el cliente (`syncRoadmap` en Panel.astro).
+import { roadmap, viewRoadmap } from '../data/roadmap';
+
+interface Props {
+  lang: 'es' | 'en';
+  index: number;
+}
+
+const { lang, index } = Astro.props;
+const L = roadmap[lang].labels;
+const plan = roadmap[lang].projects[index];
+const tasks = plan?.phases.flatMap((p) => p.tasks) ?? [];
+const view = viewRoadmap(tasks, L);
+// Se abre con la siguiente tarea, que es la que importa.
+const first = tasks.find((t) => view.tasks[t.id]!.next)?.id ?? tasks[0]?.id;
+const byId = (id: string) => tasks.find((t) => t.id === id)!;
+const { progress, waitingOne, waitingMany, done, doing, yours, ready, waitsFor } = L;
+const payload = JSON.stringify({
+  labels: { progress, waitingOne, waitingMany, done, doing, yours, ready, waitsFor },
+  tasks: tasks.map(({ id, owner, status, deps }) => ({ id, owner, status, deps })),
+});
+---
+
+{
+  !plan ? (
+    <div class="pn-rmempty">
+      <span class="pn-quiet__title">{L.emptyTitle}</span>
+      <span>{L.emptyText}</span>
+      <span class="pn-rmbtn pn-rmbtn--main">{L.create}</span>
+    </div>
+  ) : (
+    <div class="pn-rm" data-rm={index} data-rm-plan={payload}>
+      <div class="pn-rm__top">
+        <span class="pn-rmbar" data-rm-progress={index}>
+          <span class="pn-rmbar__track" aria-hidden="true">
+            <span style={`width:${view.percent}%`} />
+          </span>
+          <span data-rm-text>{view.progress}</span>
+        </span>
+        <span class="pn-rmtag pn-rmtag--you" data-rm-waiting={index} hidden={view.waiting === ''}>
+          {view.waiting}
+        </span>
+        <span class="pn-rmbtn pn-rmbtn--main pn-rm__go">{L.continue}</span>
+      </div>
+      <div class="pn-switch pn-rm__filter" role="group" aria-label={L.filter}>
+        {L.filters.map((f, i) => (
+          <button type="button" data-set={`rmf:${f.id}`} aria-pressed={i === 0 ? 'true' : 'false'}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <div class="pn-rm__cols">
+        <div class="pn-rm__plan" role="group" aria-label={L.plan}>
+          <p class="pn-rm__none">{L.noneYours}</p>
+          {plan.phases.map((phase, p) => (
+            <div class="pn-rmphase">
+              <p class="pn-rmphase__title">
+                {L.phase} {p + 1} · {phase.name}
+              </p>
+              {phase.tasks.map((t) => {
+                const v = view.tasks[t.id]!;
+                return (
+                  <button
+                    type="button"
+                    class="pn-rmrow"
+                    data-set={`task${index}:${t.id}`}
+                    data-rm-row={t.id}
+                    data-kind={v.kind}
+                    data-yours={v.yours ? '' : undefined}
+                    data-next={v.next ? '' : undefined}
+                    aria-pressed={t.id === first ? 'true' : 'false'}
+                  >
+                    <span class="pn-rmrow__ico" aria-hidden="true" />
+                    <span class="pn-rmrow__pos">{t.id}</span>
+                    <span class="pn-rmrow__title">{t.title}</span>
+                    <span class="pn-rmtag pn-rmtag--next">{L.next}</span>
+                    <span class={`pn-rmtag${t.owner === 'persona' ? ' pn-rmtag--you' : ''}`}>{t.owner === 'persona' ? L.you : L.agent}</span>
+                    <span class="pn-rmrow__state" data-rm-state={t.id}>
+                      {v.text}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        {tasks.map((t) => {
+          const v = view.tasks[t.id]!;
+          const unblocks = tasks.filter((x) => x.deps.includes(t.id)).map((x) => x.id);
+          return (
+            <article class="pn-rmdet" data-when={`task${index}:${t.id}`} hidden={t.id !== first}>
+              <p class="pn-hist__title">{t.title}</p>
+              <div class="pn-rmdet__chips">
+                <span class="pn-pill" data-rm-state={t.id}>
+                  {v.text}
+                </span>
+                <span class="pn-pill">
+                  {L.phase} {t.id.split('.')[0]}
+                </span>
+                <span class="pn-pill">{t.owner === 'persona' ? L.byYou : L.byAgent}</span>
+              </div>
+              <p>{t.text}</p>
+              {[
+                { title: L.dependsOn, ids: t.deps },
+                { title: L.unblocks, ids: unblocks },
+              ].map(
+                (rel) =>
+                  rel.ids.length > 0 && (
+                    <div>
+                      <p class="pn-rmdet__h">{rel.title}</p>
+                      {rel.ids.map((id) => (
+                        <span class="pn-rmdet__dep">
+                          <span class="pn-rmrow__pos">{id}</span> {byId(id).title}
+                        </span>
+                      ))}
+                    </div>
+                  ),
+              )}
+              <div class="pn-rmdet__actions">
+                {t.owner === 'persona' && (
+                  <button type="button" class="pn-rmbtn pn-rmbtn--main" data-rm-done={`${index}:${t.id}`} hidden={!v.yours}>
+                    {L.markDone}
+                  </button>
+                )}
+                {t.status !== 'done' && (
+                  <span class="pn-rmbtn" data-rm-work={t.id}>
+                    {L.work}
+                  </span>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  )
+}
